@@ -1,0 +1,55 @@
+const print=console.log;
+const gradient = {addColorStop(){}};
+const c = new Proxy({}, {get:(obj,key)=>['createLinearGradient','createRadialGradient'].includes(key)?()=>gradient:key==='createImageData'?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):(()=>{})});
+const elements = {};
+const document = {body:{classList:{add(){},remove(){},toggle(){}}},
+  createElement:()=>document.getElementById('new-canvas'),
+  getElementById(id){
+    return elements[id] ??= {open:false,listeners:{},classList:{toggle(){},add(){}},dataset:{},setAttribute(name,value){if(name==='data-key')this.dataset.key=value;},setPointerCapture(){},getContext:()=>c,
+    addEventListener(name,fn){this.listeners[name]=fn;},getBoundingClientRect:()=>({width:1280,height:690,left:0,top:0}),
+    showModal(){this.open=true;}, close(){this.open=false;}};
+  }
+};
+const window={devicePixelRatio:1,addEventListener(){}};
+const store=new Map();
+const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+const performance=
+{now:()=>0};
+const ResizeObserver=class{observe(){}};
+const requestAnimationFrame=()=>{};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

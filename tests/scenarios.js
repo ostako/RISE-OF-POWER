@@ -1,0 +1,528 @@
+function assert(condition,message){if(!condition) throw Error(message);print('PASS '+message);}
+function step(s){for(let i=0;i<s*30&&!game.result;i++)tick(1/30);paint();updateUI();}
+function event(x,y,button=0){return {clientX:x,clientY:y,button,preventDefault(){}};}
+function click(x,y){map.listeners.pointerdown(event(x,y));map.listeners.pointerup(event(x,y));}
+function right(x,y){map.listeners.contextmenu(event(x,y,2));}
+assert(game.units.filter(u=>u.kind==='worker').map(u=>u.profession).sort().join()==='carpenter,farmer,hunter,smith','starts with all four professions');
+for(const key of ['farmer','carpenter','hunter','smith']){
+  $('group').value=key;$('group').onchange();
+  assert(selection.length===1&&selection[0].profession===key,'select '+key+' by profession');
+}
+assert($('rider').disabled&&$('chariot').disabled&&$('catapult').disabled&&!$('guard').disabled,'training respects available camp types');
+$('worker-job').value='gold';$('worker').onclick();step(7);
+const goldsmith=game.units.filter(u=>u.kind==='worker').at(-1);
+assert(goldsmith.profession==='smith'&&goldsmith.work.kind==='gold'&&goldsmith.command.action==='harvest','new smith immediately mines assigned gold');
+const hunter=game.units.find(u=>u.profession==='hunter');
+const farmer=game.units.find(u=>u.profession==='farmer');
+assert(hunter.work.job==='hunt' && farmer.work.job==='food','hunting and farming use separate food sites');
+selection=[hunter];right(253,416);
+assert(hunter.work.job==='hunt','hunter keeps profession if ordered to a field');
+step(24);
+assert(game.stock.gold>95 && game.stock.wood>125 && game.stock.iron>90 && game.stock.food>=175,'professions deliver all four resources');
+
+reset();
+game.age=2;updateUI();
+
+Object.assign(game.stock,{gold:600,wood:800,food:600,iron:600});
+$('workers').onclick();
+for(const [kind,x,y] of [['stable',442,224],['wagonWorks',525,275],['siegeWorks',531,415]]){
+  $(kind).onclick();click(x,y);
+  const camp=game.buildings.find(b=>b.team===0&&b.kind===kind);
+  assert(camp && camp.progress===0 && !$('guard').disabled,'placed '+kind+' construction');
+}
+step(24);
+for(const [kind,producer] of [['guard','barracks'],['rider','stable'],['chariot','wagonWorks'],['catapult','siegeWorks']]){
+  const camp=building(0,producer);
+  assert(readyCamp(camp) && !$(kind).disabled,'completed camp unlocks '+kind);
+  selection=[camp];right(551,451);
+  $(kind).onclick();
+  assert(game.queue.some(job=>job.kind===kind && job.camp===camp),'job reserved at '+producer);
+}
+step(16);
+assert(!game.queue.length,'four camps train at the same time');
+for(const kind of ['guard','rider','chariot','catapult']){
+  const unit=game.units.filter(u=>u.team===0 && u.kind===kind).at(-1);
+
+  assert(unit && (unit.command?.target?.x===551 || distance(unit,{x:551,y:451})<19),'new '+kind+' follows its camp rally point');
+}
+const cat=game.units.find(u=>u.kind==='catapult'&&u.team===0);
+const structure=building(1,'keep');
+cat.x=structure.x-145;cat.y=structure.y;cat.cooldown=0;
+const before=structure.hp;
+engage(cat,structure,.03);
+assert(structure.hp===before-types.catapult.buildingDamage,'catapult has long-range bonus against buildings');
+assert($('count-catapult').textContent===1,'dedicated catapult tally');
+queueUnit('catapult');queueUnit('catapult');queueUnit('guard');
+assert(game.queue.length===3,'can queue multiple at one facility');
+for(const unit of game.units) if(unit.kind==="worker") unit.command=null;
+
+const wood=game.stock.wood;
+building(0,'siegeWorks').hp=0;
+step(.3);
+assert(game.stock.wood===wood+2*types.catapult.cost.wood && game.queue.length===1 && game.queue[0].kind==='guard','losing workshop refunds only its queue');
+reset();
+game.units.forEach(u=>{if(u.team===1)u.hp=0;});
+$('army').onclick();$('attack-move').onclick();click(750,350);step(13);
+assert(selection.every(u=>u.x>710),'movement and bridge crossing still work');
+reset();
+$("age-up").onclick();step(10);
+
+const woodBeforeStable=game.stock.wood;
+
+$('workers').onclick();$('stable').onclick();click(442,224);
+assert(game.stock.wood===woodBeforeStable-100 && $('rider').disabled,'stable is affordable in a fresh match and gates training during construction');
+step(19);
+assert(!$('rider').disabled,'first stable unlocks riders without extra resources');
+reset();
+const hunters=game.units.filter(u=>u.profession==='hunter');
+const hunt=hunters[0].work;
+const field=game.units.find(u=>u.profession==='farmer').work;
+for(let i=0;i<3;i++) harvest(spawn('worker',0,280+i*4,275),hunt);
+step(.3);
+assert(occupiedSlots(hunt)===hunt.capacity && occupiedSlots(field)===1,'hunting overflow waits independently of open fields');
+reset();
+function waitFor(test,seconds){
+  for(let i=0;i<seconds&&!test()&&!game.result;i++) step(1);
+}
+function buildAt(kind,x,y){
+  $('workers').onclick();$(kind).onclick();click(x,y);
+}
+function rallyArmy(x,y){
+  $('army').onclick();$('attack-move').onclick();click(x,y);
+}
+assert(game.scenario.step===0 && $('objective').textContent===scenario[0].title,'match begins with guided economy');
+$('worker-job').value='gold';$('worker').onclick();
+$('worker-job').value='wood';$('worker').onclick();
+waitFor(()=>game.scenario.step===1,35);
+assert(game.scenario.step===1,'1. collect and deliver four resources from normal start');
+buildAt('farm',325,335);
+waitFor(()=>game.scenario.step===2,22);
+assert(game.scenario.step===2,'2. complete a farm');
+$("age-up").onclick();waitFor(()=>game.age===1,20);
+assert(game.age===1,"research unlocks Era of Banners");
+
+waitFor(()=>!$('stable').disabled,30);
+buildAt('stable',442,224);
+$('guard').onclick();
+waitFor(()=>!$('rider').disabled,30);
+$('rider').onclick();
+waitFor(()=>game.scenario.step===3,18);
+assert(game.scenario.step===3 && Number.isFinite(game.nextRaid),'3. train infantry and cavalry and activate raids');
+rallyArmy(695,350);
+waitFor(()=>game.scenario.step===4,40);
+assert(game.scenario.step===4,'4. capture the contested bridge');
+$("age-up").onclick();waitFor(()=>game.age===2,20);
+assert(game.age===2,"bridge unlocks research of Siege Era");
+
+waitFor(()=>!$('siegeWorks').disabled,35);
+buildAt('siegeWorks',531,415);
+if(!$('guard').disabled) $('guard').onclick();
+if(!$('rider').disabled) $('rider').onclick();
+waitFor(()=>!$('catapult').disabled,40);
+$('catapult').onclick();
+if(!$("scout").disabled) $("scout").onclick();
+
+waitFor(()=>game.scenario.step===5,27);
+assert(game.scenario.step===5,'5. build siege facility and train a catapult');
+buildAt("tower",540,363);
+
+for(let round=0;round<6&&!game.result;round++){
+  if(!$('catapult').disabled) $('catapult').onclick();
+  if(!$('guard').disabled) $('guard').onclick();
+  if(!$('rider').disabled) $('rider').onclick();
+  rallyArmy(1065,517);
+  print("attack "+round+" t="+game.time+" allied "+game.units.filter(u=>u.team===0&&isSoldier(u)).map(u=>u.kind).join(",")+" keep "+building(1,"keep")?.hp);
+
+  waitFor(()=>game.result,26);
+  if(!game.result){$('army').onclick();right(1130,480);waitFor(()=>game.result,18);}
+}
+print('Campaign state '+JSON.stringify({result:game.result, time:game.time, step:game.scenario.step, own:building(0,'keep')?.hp, enemy:building(1,'keep')?.hp}));
+assert(game.scenario.step===6 && game.result==='انتصار الراية الزرقا' && !$('report').hidden,'6. destroy keep and display complete victory debrief');
+assert($('report-trained').textContent>=5 && $('report-missions').textContent==='6 / 6','debrief reports actual campaign totals');
+$('replay').onclick();
+assert(game.scenario.step===0 && $('report').hidden && game.scenario.losses===0,'play again resets campaign state');
+building(0,'keep').hp=0;step(1);
+assert(game.result==='سقوط الراية الزرقا' && !$('report').hidden,'loss shows debrief');
+reset();
+const frontierPoint={x:765,y:411};
+assert(!canPlace(frontierPoint,'tower') && $('stable').disabled,'frontier and stable are locked at start');
+$('storage').onclick();step(11);
+assert(game.upgrades.storage && $('storage').disabled,'storage research completes once');
+const collector=game.units.find(u=>u.profession==='farmer');
+const gatherPoint=collector.work;
+collector.x=gatherPoint.x;collector.y=gatherPoint.y;
+collector.command={action:'harvest',node:gatherPoint,load:17,returning:false};
+gather(collector,collector.command,1);
+assert(collector.command.load===23 && !collector.command.returning,'storage increases actual carry amount');
+$('age-up').onclick();step(10);
+assert(game.age===1 && $('age-up').disabled && $('age-up').title.includes('المعبر'),'siege age requires bridge ownership');
+$('armor').onclick();step(13);
+const guard=game.units.find(u=>u.team===0&&u.kind==='guard');
+const enemy=game.units.find(u=>u.team===1&&u.kind==='guard');
+const hp=guard.hp;
+strike(enemy,guard,17,false);
+assert(guard.hp===hp-15,'armor reduces friendly military damage');
+$("worker-job").value="gold";$("worker").onclick();waitFor(()=>game.stock.gold>=40,30);
+
+game.bridge.owner=0;updateUI();
+assert(canPlace(frontierPoint,'tower')&&!canPlace(frontierPoint,'farm')&&!$('age-up').disabled,'capturing bridge opens forward military construction and siege research');
+$('workers').onclick();$('tower').onclick();click(frontierPoint.x,frontierPoint.y);
+waitFor(()=>game.buildings.some(b=>b.team===0&&b.kind==='tower'&&b.progress>=1),28);
+assert(game.buildings.some(b=>b.team===0&&b.kind==='tower'&&b.progress>=1&&b.x>706),'worker crosses river to finish the forward tower');
+game.bridge.owner=1;updateUI();
+assert(!canPlace({x:799,y:309},'tower'),'losing bridge closes new forward construction');
+reset();
+assert(game.age===0&&!game.upgrades.armor&&!game.research,'research and era reset on replay');
+reset();
+const cursor={clientX:300,clientY:280,deltaY:-110,deltaMode:0,preventDefault(){}};
+const worldBefore=pointAt(cursor);
+map.listeners.wheel(cursor);
+const worldAfter=pointAt(cursor);
+assert(camera.zoom>1&&distance(worldBefore,worldAfter)<.001,'zoom preserves the scene point beneath cursor');
+const carpenter=game.units.find(u=>u.profession==='carpenter');
+click(carpenter.x*fit+offsetX,(carpenter.y-15)*fit+offsetY);
+assert(selection.includes(carpenter)&&$('selection-portrait').innerHTML.includes('atlas-portrait'),'camera inverse mapping selects character and displays portrait');
+$('zoom-in').onclick();$('zoom-in').onclick();$('zoom-in').onclick();$('zoom-in').onclick();
+assert(camera.zoom===2.35&&$('zoom-in').disabled,'zoom caps at 235 percent');
+$('fit-view').onclick();
+assert(camera.zoom===1&&offsetX===0&&offsetY===0,'fit returns to original overview');
+assert($('stock').innerHTML.includes('<svg')&&$('worker').innerHTML.includes('cost-icon'),'resource icons appear in stock and prices');
+minimap.width=204;minimap.height=110;paintMinimap();
+minimap.listeners.click({clientX:921,clientY:478});
+assert(camera.zoom>=1.5&&camera.x>800&&camera.y>440,'minimap navigation pans to the clicked region');
+$('fit-view').onclick();
+reset();
+assert(duskLevel(0)===0&&duskLevel(220)===1&&duskLevel(90)<duskLevel(160),'lighting transitions with elapsed match time');
+$('guard').onclick();
+const drill=game.queue[0];
+assert(drill?.camp.kind==='barracks','training marker is tied to the camp running that job');
+drawBuildingLife(drill.camp,drill,.5);
+const redGuard=game.units.find(u=>u.team===1&&u.kind==='guard');
+const blueGuard=game.units.find(u=>u.team===0&&u.kind==='guard');
+redGuard.hp=5;strike(blueGuard,redGuard,12,false);strike(blueGuard,redGuard,12,false);
+assert(game.wrecks.length===1&&game.wrecks[0].unit,'unit loss emits debris once');
+step(1.8);
+assert(!game.wrecks.length,'visual debris expires');
+assert(unlockedChapter===1&&!$('escort-option').disabled,'chapter-one victory unlocks chapter two');
+$('next-mission').onclick();
+assert(game.chapter===1&&game.units.filter(u=>u.kind==='convoy').length===3&&game.scenario.step===0,'second chapter starts with three supply wagons');
+$('army').onclick();
+assert(selection.every(isSoldier),'select army excludes supply wagons');
+const firstWagon=game.units.find(u=>u.kind==='convoy');
+const startWagon={x:firstWagon.x,y:firstWagon.y};
+step(2);
+assert(distance(firstWagon,startWagon)<1,'convoy waits before bridge objective');
+buildAt('tower',542,400);
+waitFor(()=>game.scenario.step>=1,28);
+assert(game.scenario.step===1,'escort chapter starts by building a tower');
+if(!$('guard').disabled) $('guard').onclick();
+rallyArmy(679,349);
+waitFor(()=>game.scenario.step===2,38);
+assert(game.scenario.step===2&&game.bridge.owner===0,'capture unlocks escort route');
+for(let k=0;k<22&&!game.result;k++){
+  const carts=game.units.filter(u=>u.kind==='convoy'&&u.hp>0);
+  if(!carts.length) break;
+  const front=carts.reduce((a,b)=>a.x>b.x?a:b);
+  const back=carts.reduce((a,b)=>a.x<b.x?a:b);
+  const lead=convoyRoute[front.waypoint];
+  const dx=lead.x-front.x,dy=lead.y-front.y,len=Math.max(1,Math.hypot(dx,dy));
+  rallyArmy((front.x+back.x)/2+dx*36/len,(front.y+back.y)/2+dy*36/len);
+  if(k%4===0&&!$('guard').disabled) $('guard').onclick();
+  step(4);
+}
+print('escort '+JSON.stringify({result:game.result,time:game.time,delivered:game.escort.delivered,lost:game.escort.lost,remaining:game.units.filter(u=>u.kind==='convoy').map(u=>({x:u.x,y:u.y,hp:u.hp,waypoint:u.waypoint,status:u.escortStatus}))}));
+assert(game.escort.delivered>=2&&game.result==='انتصار الراية الزرقا'&&$('report-missions').textContent==='3 / 3','escort goes through bridge and completes campaign by delivering two wagons');
+assert($('next-mission').hidden,'final chapter does not offer an unavailable next mission');
+$('replay').onclick();
+assert(game.chapter===1&&game.escort.delivered===0&&!game.result,'replay restarts current chapter');
+game.units.filter(u=>u.kind==='convoy').slice(0,2).forEach(u=>u.hp=0);
+step(.3);
+assert(game.escort.lost===2&&game.result==='سقوط الراية الزرقا','losing two carts ends escort mission');
+$('campaign-chapter').value='0';$('campaign-chapter').onchange();
+assert(game.chapter===0&&game.scenario.step===0,'chapter picker returns to first scenario');
+reset(1);
+game.scenario.step=2;
+const wagon=game.units.find(u=>u.kind==='convoy');
+const allied=game.units.filter(u=>u.team===0&&isSoldier(u));
+for(const u of allied){u.x=460;u.y=180;}
+tendConvoy(wagon,1/30);
+assert(wagon.escortStatus==='مستنية الحراسة'&&!wagon.moving,'wagon stops if army is too far');
+allied[0].x=wagon.x;allied[0].y=wagon.y+22;
+const blocker=spawn('guard',1,wagon.x+40,wagon.y);
+tendConvoy(wagon,1/30);
+assert(wagon.escortStatus.includes('العدو')&&!wagon.moving,'wagon waits when enemies enter danger radius');
+blocker.hp=0;tendConvoy(wagon,1/30);
+assert(wagon.moving&&wagon.escortStatus==='في الطريق للمخيم','wagon resumes with guard and clear route');
+reset();
+assert(populationLimit()===28 && $('population-count').textContent==='7 / 28' && $('town').disabled,'start with capital population and locked town button');
+$('age-up').onclick();
+waitFor(()=>game.age===1,16);
+waitFor(()=>!$('town').disabled,22);
+buildAt('town',394,440);
+const town=building(0,'town');
+assert(town && !readyCamp(town) && populationLimit()===28 && $('count-town').textContent===0,'founding pays and reserves site but no cap until complete');
+waitFor(()=>readyCamp(town),24);
+assert(readyCamp(town) && populationLimit()===40 && $('count-town').textContent===1,'completed town adds twelve points of population capacity');
+assert(!canPlace({x:478,y:426},'town'),'cities require spacing');
+selection=[town];
+$('worker-job').value='food';
+$('worker').onclick();
+assert(game.queue[0].camp===town,'choosing a secondary city trains worker there');
+step(6);
+const worker=game.units.filter(u=>u.kind==='worker').at(-1);
+assert(worker.x>340&&worker.work.kind==='food','new worker spawns at the chosen city with immediate work');
+const mine=nodes[3];
+worker.x=mine.x;worker.y=mine.y;
+worker.command={action:'harvest',node:mine,load:18,returning:true};
+gather(worker,worker.command,.03);
+assert(worker.command.dropoff===town,'delivery chooses nearby completed town');
+town.hp=0;
+gather(worker,worker.command,.03);
+assert(worker.command.dropoff===building(0,'hall')&&populationLimit()===28,'destroyed town removes capacity and reroutes load to capital');
+reset();
+game.age=1;game.bridge.owner=0;
+Object.assign(game.stock,{wood:550,gold:100,food:300,iron:200});
+updateUI();
+const forwardTown={x:755,y:424}, beyondBridge={x:875,y:446};
+assert(canPlace(forwardTown,'town')&&!canPlace(beyondBridge,'farm'),'bridge allows founding but farm beyond frontier needs town');
+buildAt('town',forwardTown.x,forwardTown.y);
+const east=building(0,'town');
+waitFor(()=>readyCamp(east),45);
+
+assert(readyCamp(east)&&canPlace(beyondBridge,'farm'),'forward city expands buildable territory beyond bridge zone');
+game.bridge.owner=1;
+assert(canPlace(beyondBridge,'farm'),'completed town holds territory when bridge falls');
+selection=[east];$('worker-job').value='iron';$('worker').onclick();
+step(6);
+const eastMiner=game.units.filter(u=>u.kind==='worker').at(-1);
+assert(eastMiner.x>704&&eastMiner.work===nodes[7],'east city recruits go straight to claimed local resources');
+east.hp=0;
+assert(!canPlace(beyondBridge,'farm'),'loss of city removes its expansion rights');
+reset();
+while(populationUsed()<populationLimit()) spawn('guard',0,370,310);
+updateUI();
+assert($('worker').disabled&&$('guard').disabled,'training buttons disabled when population capacity is full');
+const queueLength=game.queue.length;queueUnit('worker');
+assert(game.queue.length===queueLength,'population cap cannot be bypassed with hotkeys');
+reset();
+assert($('market').disabled&&$('market-tools').hidden,'market gated by era and menus hidden without market');
+$('age-up').onclick();
+waitFor(()=>game.age===1,16);
+buildAt('market',394,440);
+const marketBuilding=building(0,'market');
+assert(marketBuilding&&!readyCamp(marketBuilding)&&$('market-tools').hidden,'unfinished market does not trade');
+waitFor(()=>readyCamp(marketBuilding),19);
+assert(workingMarket()&&!$('market-tools').hidden,'completed market exposes quotes');
+const oldWood=game.stock.wood,oldGold=game.stock.gold;
+$('market-action').value='sellWood';$('market-action').onchange();$('exchange').onclick();
+assert(game.stock.wood===oldWood-30&&game.stock.gold===oldGold+20&&quoteTrade('sellWood').amount===18,'selling wood settles exact trade and adjusts next price');
+$('market-action').value='buyIron';$('market-action').onchange();
+const oldIron=game.stock.iron,beforeBuy=game.stock.gold;
+$('exchange').onclick();
+assert(game.stock.iron===oldIron+18&&game.stock.gold===beforeBuy-24&&quoteTrade('buyIron').cost===27,'iron purchase and repeat price are correct');
+$('pause').onclick();const pauseGold=game.stock.gold;$('exchange').onclick();assert(game.stock.gold===pauseGold,'paused trading cannot spend resources');$('pause').onclick();
+step(23);assert(quoteTrade('sellWood').amount===20&&quoteTrade('buyIron').cost===24,'market rates recover with elapsed time');
+marketBuilding.hp=0;step(.3);assert($('market-tools').hidden,'trade closes after market is destroyed');
+reset();
+{
+
+const enemyKeep=building(1,'keep');
+assert(!isVisible(enemyKeep)&&!game.visibility.seen[fogIndex(enemyKeep)]&&!hitAt({x:enemyKeep.x,y:enemyKeep.y-20},1),'unexplored enemy keep is hidden and cannot be targeted');
+$('scout').onclick();
+step(7);
+const scout=game.units.find(u=>u.kind==='scout');
+assert(scout&&visionRadius(scout)>visionRadius(game.units.find(u=>u.kind==='rider'))&&$('count-scout').textContent===1,'barracks trains faster long-vision scout');
+scout.x=901;scout.y=490;refreshVisibility();
+assert(isVisible(enemyKeep)&&enemyKeep.knownStanding&&hitAt({x:enemyKeep.x,y:enemyKeep.y-20},1)===enemyKeep,'scout reveals the whole selectable enemy building');
+const allied=game.units.find(u=>u.kind==='guard'&&u.team===0);
+selection=[allied];right(enemyKeep.x,enemyKeep.y-20);
+assert(allied.command.action==='attack','visible enemy receives direct attack command');
+scout.x=300;scout.y=300;refreshVisibility();step(.2);
+assert(!isVisible(enemyKeep)&&game.visibility.seen[fogIndex(enemyKeep)]&&enemyKeep.knownStanding,'explored location stays in memory but enemy is hidden again');
+assert(allied.command.action==='advance'&&allied.command.target.x===enemyKeep.x,'army follows last known location instead of tracking hidden target');
+reset();$('scout').onclick();step(7);
+const ranger=game.units.find(u=>u.kind==='scout');
+selection=[ranger];
+$('patrol').onclick();click(430,223);click(550,223);
+assert(ranger.command.action==='patrol'&&orderMode===null,'two clicks establish scout patrol');
+step(8);
+assert(ranger.command.action==='patrol'&&ranger.x>=420&&ranger.x<=552,'scout keeps moving between patrol points');
+right(440,230);
+assert(ranger.command.action==='move','new movement order cancels patrol');
+for(const unit of game.units) if(unit.kind!=='scout'&&isSoldier(unit))unit.x=unit.team===0?387:980;
+ranger.x=610;ranger.y=348;ranger.command=null;step(7);
+assert(game.bridge.owner!==0,'scout cannot claim bridge without combat troops');
+reset();
+assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind==='scout'),'replay resets exploration and scout roster');
+}
+{
+  reset();
+  const smith=game.units.find(unit=>unit.profession==='smith');
+  const phaseBefore=smith.walkCycle;
+  move(smith,{x:500,y:301},.2);
+  const walking=animationPose(smith);
+  assert(smith.walkCycle>phaseBefore && walking.bob>=0 && Number.isFinite(walking.swing),'foot pose follows actual movement distance');
+  const mine=smith.work;
+  smith.x=mine.x;smith.y=mine.y;smith.moving=false;
+  gather(smith,smith.command,.2);
+  assert(smith.workPose==='smith','worker animates only once actually gathering');
+  drawFigure(smith);
+  const hall=building(0,'hall');
+  smith.x=hall.x;smith.y=hall.y+20;hall.hp-=15;
+  assert(repairNearby(smith,.2)&&smith.workPose==='hammer','repair drives hammer motion');
+  const catapult=spawn('catapult',0,440,290);
+  const target=spawn('guard',1,488,290);
+  strike(catapult,target,8,true);
+  const launched=animationPose(catapult);
+  assert(launched.attack===1 && launched.recoil>0 && target.hitDirection===1,'strike starts source recoil and target direction');
+  drawSiege(catapult);
+  game.time+=.32;
+  assert(animationPose(catapult).recoil<launched.recoil&&animationPose(catapult).recoil>0,'siege recoil eases out');
+  game.time+=.5;
+  assert(animationPose(catapult).attack===0&&animationPose(catapult).recoil===0,'attack animation returns to rest');
+  const elapsed=game.time;
+  game.paused=true;frame(100);
+  assert(game.time===elapsed,'pause also freezes animation timeline');
+}
+{
+  reset();
+  assert(Object.keys(civilizations).length===5 && ages.length===6,'five civilizations and six actual eras');
+  assert(['cover','egypt','assyria','babylon','greece','rome','eras','portraits'].every(id=>chronicleArt[id].startsWith('data:image/')),'all reference artwork is embedded offline');
+  const atlasTitle=$('civilizations').innerHTML;
+  assert(atlasTitle.includes('روض')===false && atlasTitle.includes('روما') && atlasTitle.includes('مصر'),'civilization chooser displays the intended cards');
+  $('open-chronicle').onclick(); assert($('chronicle').open,'chronicle opens from game toolbar');
+  $('civilization-greece').onclick();
+  assert(chosenCivilization==='greece'&&$('chronicle-info').textContent.includes('الإغريق'),'choosing updates the displayed faction perk');
+  $('start-chronicle').onclick();
+  assert(!$('chronicle').open && game.civilization==='greece' && game.chapter===0,'begin starts the campaign with chosen faction');
+  assert(visionRadius({kind:'scout',team:0})===320 && visionRadius({kind:'scout',team:1})===292,'Greek scout bonus only applies to player');
+  $('civilization-babylon').onclick();$('start-chronicle').onclick();
+  assert(quoteTrade('sellWood').amount===22,'Babylon receives a trade bonus');
+  $('civilization-egypt').onclick();$('start-chronicle').onclick();
+  assert(game.civilization==='egypt'&&civBonus('farm')===2,'Egypt has farm bonus loaded');
+  $('civilization-assyria').onclick();$('start-chronicle').onclick();
+  assert(game.civilization==='assyria'&&civBonus('tower')===2,'Assyrian towers receive combat bonus');
+  $('civilization-rome').onclick();$('start-chronicle').onclick();
+  assert(civBonus('construction')===.12,'Rome provides construction bonus');
+  Object.assign(game.stock,{gold:1000,food:1000,wood:1000,iron:1000});
+  game.bridge.owner=0;updateUI();
+  for(let i=1;i<=5;i++){
+    $('age-up').onclick();
+    assert(game.research?.spec===ages[i],'can start era '+i);
+    tickResearch(ages[i].time+.1);
+    assert(game.age===i && $('age-name').textContent===ages[i].name,'complete research and reveal art for era '+i);
+  }
+  assert($('age-up').disabled && quoteTrade('sellWood').amount===23,'sixth era closes advancement and retains era bonuses');
+  const farmer=game.units.find(u=>u.profession==='farmer');
+  selection=[farmer];updateUI();
+  assert($('selection-portrait').innerHTML.includes('atlas-portrait') && $('selection-portrait').innerHTML.includes('100%'),'in-game worker portrait advances to sixth atlas row');
+}
+{
+  function hp(point){
+    const d=historyMode.debug(),origin=d.pt({clientX:0,clientY:0}),a=d.pt({clientX:1,clientY:1});
+    return {clientX:(point.x-origin.x)/(a.x-origin.x),clientY:(point.y-origin.y)/(a.y-origin.y),button:0,preventDefault(){}};
+  }
+  function histClick(point){const e=hp(point),el=$('hist-canvas');el.listeners.pointerdown(e);el.listeners.pointerup(e);}
+  function histTick(s){const d=historyMode.debug();for(let i=0;i<s*12&&d.h.result==='';i++)d.tick(1/12);d.update();}
+  function at(){return historyMode.debug().h;}
+  function site(kind){const [_,x,y]=historicalData.chapters[at().chapter].sites.find(entry=>entry[0]===kind);return {x,y};}
+  function selectHist(i){const u=at().units[i];histClick({x:u.x,y:u.y-12});}
+  function collect(i,kind){selectHist(i);$('hist-order').onclick();histClick(site(kind));}
+  function make(x,y,i=2){selectHist(i);$('hist-build').onclick();histClick({x,y});}
+  function next(){
+    $('hist-next').onclick();
+    $('hist-skip').onclick();
+  }
+  $('menu-story').onclick();
+  assert(at().chapter===0&&at().units.length===4&&Object.keys(at().stock).join()==='grain,food,wood,seed','historical main entry starts four workers with period resources only');
+  $('hist-start').onclick();
+  collect(0,'grain');collect(1,'wood');
+  histTick(8);
+  assert(at().flags.firstGrain>=6 && at().step===2,'trackpad order deposits wild grain and reaches the seed choice');
+  $('seed-slider').value='8';$('seed-confirm').onclick();
+  histTick(5);
+  make(445,396);
+  histTick(16);
+  assert(at().buildings[0]?.progress===1 && at().stock.seed===8,'granary completes and reserved seeds remain');
+  $('hist-act').onclick();histTick(24);$('hist-act').onclick();
+  assert(at().result==='win' && !$('hist-next').hidden,'first harvest completes first chapter and unlocks Egypt');
+  next();
+  assert(at().chapter===1&&historicalData.chapters[1].water==='nile'&&Object.hasOwn(at().stock,'stone'),'Egypt changes map, opening, resource types and objective');
+  $('hist-pick-heavy').onclick();
+  collect(0,'stone');collect(1,'stone');collect(2,'food');make(528,408,3);
+  histTick(27);
+  assert(at().stock.stone>=12 && at().buildings[0]?.progress===1,'quarry and pier prepare shipment');
+  $('hist-act').onclick();histTick(5);
+  assert(at().journey?.cargo===12 && !at().flags.stone,'cargo waits until delivery');
+  $('hist-save').onclick();const elapsed=at().journey.elapsed;
+  historyMode.open(0,true);
+  assert(at().journey?.elapsed===elapsed&&at().journey.cargo===12,'saved voyage resumes with same cargo and progress');
+  $('hist-pause').onclick();histTick(4);assert(at().journey.elapsed===elapsed,'pause freezes shipment and clock');$('hist-pause').onclick();
+  $('hist-speed').onclick();histTick(7);
+  assert(at().result==='win'&&at().flags.stone===12,'double speed advances ship and loads stone exactly once');
+  next();$('hist-pick-safe').onclick();
+  make(376,350,1);make(522,317,2);histTick(21);
+  assert(at().buildings.length===2&&at().buildings.every(b=>b.progress===1),'Assyria can build both relay stations');
+  $('hist-act').onclick();histTick(25);
+  assert(at().result==='win'&&at().flags.messageArrived,'courier reaches Nineveh objective');
+  next();$('hist-pick-pact').onclick();$('hist-act').onclick();histTick(19);
+  assert(at().result==='win'&&at().flags.waterHeld>=18,'Babylon sustains water after a distribution pact');
+  next();$('hist-pick-gold').onclick();
+  collect(0,'oil');collect(1,'oil');make(511,390,2);histTick(24);$('hist-act').onclick();histTick(25);
+  assert(at().result==='win'&&at().flags.marketArrived,'Greek port agreement returns a grain shipment');
+  next();$('hist-pick-direct').onclick();
+  collect(0,'stone');collect(1,'stone');histTick(28);
+  make(434,266,2);make(569,316,3);histTick(21);
+  $('hist-act').onclick();histTick(19);
+  assert(at().result==='win'&&at().stock.water>0&&$('hist-next').hidden,'Rome delivers water and closes six-chapter campaign');
+  historyMode.close();
+}
+{
+  function freeStart(win,level='normal',map='green'){
+    $('free-player').value='egypt';$('free-enemy').value='rome';$('free-win').value=win;$('free-difficulty').value=level;$('free-map').value=map;
+    $('free-start').onclick();
+  }
+  freeStart('keep','hard','dry');
+  assert(game.free.config.player==='egypt'&&game.free.config.enemy==='rome'&&nodes[0].x===120,'free setup applies factions, difficulty and dry map deposits');
+  const wood=game.free.enemyStock.wood;
+  step(17);
+  assert(game.free.enemyStock.wood>wood,'AI workers deliver production into their own economy');
+  step(3);
+  assert(game.free.recruits.length>0||game.units.filter(u=>u.team===1&&isSoldier(u)).length>3,'AI uses actual stock to order military units');
+  const returning=game.units.find(u=>u.team===0&&u.kind==='worker'&&u.command?.action==='harvest');
+  const expectedNode=returning.command.node;
+  returning.command.returning=true;returning.command.load=12;
+  saveFree();assert(loadFree(),'free match round trips through versioned browser save');
+  const loaded=game.units.find(u=>u.command?.returning&&u.command.load===12);
+  assert(loaded.command.node===expectedNode,'load reconnects static resource identity and keeps carried load');
+  saveFree();
+  building(1,'keep').hp=0;step(.3);
+  assert(game.result==='انتصار الراية الزرقا','free capital victory is applied');
+  freeStart('trade','easy');
+  game.age=1;Object.assign(game.stock,{wood:400,gold:200,food:250});updateUI();
+  buildAt('market',394,440);
+  step(16);
+  $('market-action').value='sellWood';
+  while(game.free.playerTrade<72&&game.stock.wood>=30)$('exchange').onclick();
+  step(.3);
+  assert(game.free.playerTrade>=72&&game.result==='انتصار الراية الزرقا','earned gold triggers free trade victory');
+  freeStart('project');
+  game.age=2;Object.assign(game.stock,{wood:550,gold:350,iron:300});updateUI();
+  buildAt('project',410,431);
+  step(42);
+  assert(game.result==='انتصار الراية الزرقا','completed civic project triggers free project victory');
+}
+{
+  historyMode.open(0);const d=historyMode.debug(); d.finishIntro();
+  d.select(['u3']);Object.assign(d.h.flags,{selected:true,firstGrain:8,choice:'seed'});
+  d.h.stock.wood=60;d.update();
+  $('hist-focus').onclick();
+  d.order({x:368,y:300});
+  assert(d.h.buildings.length===1 && d.h.buildings[0].kind==='granary','objective button places a granary using the normal order path');
+  assert(d.objectives()[0].includes('جارٍ'),'construction objective updates immediately');
+  for(let i=0;i<1200;i++)d.tick(1/30);
+  assert(d.h.buildings[0].progress===1,'selected worker completes the granary');
+  assert(typeof d.frameShape==='function','history renderer available');
+  const sprite=document.getElementById('new-canvas');sprite.naturalWidth=920;sprite.naturalHeight=920;
+  d.frameShape();
+}
