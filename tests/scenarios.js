@@ -447,7 +447,25 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   assert(at().buildings[0]?.progress===1 && at().stock.seed===8,'granary completes and reserved seeds remain');
   $('hist-act').onclick();histTick(24);$('hist-act').onclick();
   assert(at().result==='win' && !$('hist-next').hidden,'first harvest completes first chapter and unlocks Egypt');
+  const granary={...at().buildings[0]};
+  $('hist-next').onclick();
+  $('valley-0').onclick();
+  assert(at().valley.skill==='صناعة الأوعية' && at().units[0].name===at().valley.apprentice,'next generation inherits the first household skill');
+  assert(at().buildings[0].x===granary.x && at().buildings[0].y===granary.y,'return to the same granary after twenty years');
+  const stock=at().stock.wood;
+  $('valley-path').onclick();
+  assert(at().stock.wood===stock-4 && at().valley.grazing.includes('مرور'),'grazing corridor costs timber and grants passage');
+  const paid=at().stock.grain;
+  $('valley-grain').onclick();
+  assert(at().stock.grain===paid-2 && at().valley.wool===1,'market ledger exchanges two grain for one fleece');
+  $('valley-upstream').onclick();
+  assert(at().valley.water.join()==='3,2,1' && at().valley.phase==='repair','short season exposes downstream deficit');
+  historyMode.open(0,true);
+  assert(at().valley.phase==='repair' && !$('hist-choice').hidden,'resume at the unresolved downstream claim');
+  $('valley-release').onclick();
+  assert(at().valley.water.join()==='2,2,2' && at().valley.phase==='settled','redistribution serves all villages with six shares');
   next();
+  assert(at().valley.wool===1 && at().valley.granary.x===granary.x,'valley ledger travels into Egypt');
   assert(at().chapter===1&&historicalData.chapters[1].water==='nile'&&Object.hasOwn(at().stock,'stone'),'Egypt changes map, opening, resource types and objective');
   $('hist-pick-heavy').onclick();
   collect(0,'stone');collect(1,'stone');collect(2,'food');make(528,408,3);
@@ -662,4 +680,19 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert($('hist-start').disabled,'all four families need shelter');
   change('night-job-1','shelter');$('hist-start').onclick();
   assert(d.h.stock.food===0 && d.h.night.phase==='done','foraging recovers a night without food');
+}
+
+{
+  historyMode.open(0);
+  let d=historyMode.debug(); d.finishIntro();d.finishIntro();
+  d.h.stock.food=0; d.h.stock.wood=0;d.h.stock.grain=0;
+  d.h.result='win';d.h.reason='حصاد';$('hist-next').onclick();
+  assert($('valley-1').disabled,'training blocked until the family can spare food');
+  $('valley-forage').onclick();$('valley-1').onclick();
+  assert($('hist-choice').innerHTML.includes('3 خشب'),'trained carpenter reduces the timber needed for a corridor');
+  $('valley-forage').onclick();$('valley-share').onclick();
+  $('valley-forage').onclick();$('valley-meal').onclick();
+  $('valley-turns').onclick();
+  assert(d.h.stock.food===1 && d.h.time===27 && d.h.valley.wool===1,'three extra foraging days fund the training, shepherd and trade');
+  assert(d.h.valley.phase==='settled' && d.h.valley.water.every(n=>n===2),'scheduled turns satisfy all three villages directly');
 }

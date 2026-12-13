@@ -2488,6 +2488,7 @@ const historyMode=(()=>{
     makeTerrain();layout();
     if(resume && h.night && h.night.phase!=='done'){intro=true;showIntro();if(h.night.phase==='planning')showNight();}
     else if(intro) showIntro();
+    else if(h.chapter===0 && h.valley && h.valley.phase!=='settled') $('hist-splash').hidden=true;
     else if(h.result) showEnd();
     else $('hist-splash').hidden=true;
     if(!resume) save();
@@ -2505,7 +2506,7 @@ const historyMode=(()=>{
     const p=data();
     $('hist-story-art').setAttribute('data-art',['cover','egypt','assyria','babylon','greece','rome'][h.chapter]);
     $('hist-splash').hidden=false;$('hist-splash-date').textContent=p.date+' · حكاية متخيّلة';
-    $('hist-splash-title').textContent=p.title;$('hist-splash-text').textContent=p.intro;
+    $('hist-splash-title').textContent=p.title;$('hist-splash-text').textContent=p.intro+(h.valley?.phase==='settled'?' · من سجل الوادي: '+valleySummary():'');
     $('hist-start').textContent='ابدأ الفصل';$('hist-start').hidden=false;$('hist-skip').hidden=false;$('hist-next').hidden=true;
   }
   const camps={
@@ -2557,7 +2558,7 @@ const historyMode=(()=>{
     if(h.result)return;
     h.result=win?'win':'loss';h.reason=reason;
     if(win){
-      unlocked=Math.max(unlocked,Math.min(chapters.length-1,h.chapter+1));
+      if(h.chapter!==0)unlocked=Math.max(unlocked,Math.min(chapters.length-1,h.chapter+1));
       write(progressKey,unlocked);sound('chapter');
     }else sound('alarm');
     save();showEnd();updateTimeline();update();
@@ -2569,7 +2570,85 @@ const historyMode=(()=>{
     $('hist-splash-title').textContent=win?'اكتمل فصل '+p.title:'الفصل انتهى';
     $('hist-splash-text').textContent=h.reason;
     $('hist-start').hidden=false;$('hist-start').textContent='العب الفصل تاني';$('hist-skip').hidden=true;
+    $('hist-next').textContent=h.chapter===0 && h.valley?.phase!=='settled'?'الجيل التالي في الوادي':'الفصل التالي';
     $('hist-next').hidden=!win||h.chapter===chapters.length-1;
+  }
+  const villages=['القرية العليا','قرية المرعى','قرية المصب'];
+  const trades={water:'صناعة الأوعية',shelter:'النجارة',field:'العناية بالتربة',forage:'جمع المؤن'};
+  function valleySummary(){
+    const v=h.valley;
+    return v.apprentice+' ورث مهارة '+v.skill+'. '+v.grazing+' في قرية المرعى. دخل المخزن '+v.wool+' صوف. '+v.agreement+'. حصص الماء من أعلى الوادي للمصب '+v.water.join(' / ')+'.';
+  }
+  function beginGeneration(){
+    const storehouse=completed('granary')[0];
+    h.valley={phase:'train',camp:{...home},granary:storehouse?{x:storehouse.x,y:storehouse.y}:null,
+      grazing:'',water:[0,0,0]};
+    $('hist-splash').hidden=true;save();update();
+  }
+  function valleyChoices(){
+    const v=h.valley,frame=$('hist-choice');
+    frame.hidden=false;
+    if(frame.dataset.key==='valley-'+v.phase)return;
+    frame.setAttribute('data-key','valley-'+v.phase);
+    const corridorWood=v.skill===trades.shelter?3:4;
+    let title,detail,options;
+    if(v.phase==='train'){
+      title='مين هيعلّم الجيل الجديد؟';
+      detail='عدّى موسم الحصاد. اختار أسرة تفرّغ حد للتدريب مقابل حصتين من الغذاء. بعد عشرين سنة هنرجع لنفس المخزن.';
+      options=ids.map((name,i)=>[String(i),'أسرة '+name+' · '+trades[h.night?.jobs?.[i]||'field']]);
+    }else if(v.phase==='graze'){
+      title='بعد عشرين سنة · القطيع عند حقل الجار';
+      detail=v.apprentice+' اتعلّم '+v.skill+'. اختار بين ممر حوالين الحقل وحصّة للراعي المشترك.';
+      options=[['path','جهّز ممر رعي · '+corridorWood+' خشب'],['share','اتفق مع راعٍ مشترك · ٣ غذاء']];
+    }else if(v.phase==='trade'){
+      title='يوم السوق · أول تبادل';
+      detail='أهل المرعى وصلوا بالصوف. المكيال المتفق عليه حصتين من الحبوب أو ثلاث حصص غذاء مقابل جزة صوف. أمين المخزن يسجّل اللي خرج واللي دخل.';
+      options=[['grain','سلّم مكيال حبوب'],['meal','سلّم ثلاث حصص غذاء']];
+    }else if(v.phase==='water'){
+      title='مجلس القرى الثلاث · موسم شحيح';
+      detail='كل قرية محتاجة حصتين. المتاح ست حصص. فتح البوابة من فوق يدي العليا ٣ والمرعى ٢ والمصب ١. الدور المتساوي يدي كل قرية حصتين.';
+      options=[['turns','قسّم أدوار البوابة بالتساوي'],['upstream','افتح من أعلى الوادي']];
+    }else{
+      title='أهل المصب مستنيين الميه';
+      detail='وصلت حصة واحدة من أصل اتنين. اختار تعويض المصب من فائض العليا قبل تثبيت الاتفاق.';
+      options=[['release','حوّل الحصة الزيادة من العليا للمصب']];
+    }
+    const phase=v.phase;
+    $('hist-objective').textContent=title;$('hist-progress').textContent=detail;
+    frame.innerHTML=options.map(([id,label])=>'<button id="valley-'+id+'">'+label+'</button>').join('');
+    const costs=v.phase==='train'?[['food',2]]:v.phase==='graze'?[['wood',corridorWood],['food',3]]:v.phase==='trade'?[['grain',2],['food',3]]:[];
+    options.forEach(([id],i)=>{
+      const cost=costs.length?costs[Math.min(i,costs.length-1)]:null;
+      const btn=$('valley-'+id);btn.disabled=!!cost && counter(cost[0])<cost[1];
+      btn.onclick=()=>{
+        if(v.phase!==phase || cost && counter(cost[0])<cost[1])return;
+        if(cost)h.stock[cost[0]]-=cost[1];
+        if(phase==='train'){
+          const i=Number(id);
+          v.skill=trades[h.night?.jobs?.[i]||'field'];v.apprentice='متدرّب أسرة '+ids[i];
+          h.units[i].name=v.apprentice;h.units[i].role=v.skill;
+          v.phase='graze';
+        }else if(phase==='graze'){
+          v.grazing=id==='path'?'حق مرور القطيع حول الحقل':'حق الرعي المشترك';v.phase='trade';
+        }else if(phase==='trade'){
+          v.exchange={resource:cost[0],paid:cost[1]};v.wool=1;v.phase='water';
+        }else{
+          v.agreement=id==='turns'?'دور ثابت لكل قرية':id==='release'?'رد فائض العليا للمصب':'الأولوية للقرية العليا';
+          v.water=id==='upstream'?[3,2,1]:[2,2,2];
+          v.phase=v.water[2]<2?'repair':'settled';
+          if(v.phase==='settled'){
+            unlocked=Math.max(unlocked,1);write(progressKey,unlocked);
+            h.reason+=' '+valleySummary();showEnd();
+          }
+        }
+        save();update();
+      };
+    });
+    if(costs.length && costs.every(([k,n])=>counter(k)<n)){
+      const recovery=document.createElement('button');recovery.id='valley-forage';recovery.textContent='اجمع ٣ غذاء بري في يوم إضافي';frame.appendChild(recovery);
+      recovery.onclick=()=>{if(v.phase!==phase||!costs.every(([k,n])=>counter(k)<n))return;
+        h.stock.food+=3;h.time+=9;frame.setAttribute('data-key','');save();update();};
+    }
   }
   function sites(){
     return data().sites.map(([kind,x,y,label],index)=>({id:'n'+index,kind,x,y,label}));
@@ -2784,7 +2863,7 @@ const historyMode=(()=>{
           report.push(resources[kind]+' — المحصود '+total+'، اتخزّن '+stored+'، والفائض '+(total-stored)+'.');
         }
         f.harvested=true;
-        finish(true,report.join(' ')+' '+(h.night?.phase==='done'?'تجهيز التربة أول ليلة أضاف '+h.night.harvestBonus+' غذاء للمحصود. ':'')+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' اتفتح الفصل المصري.');
+        finish(true,report.join(' ')+' '+(h.night?.phase==='done'?'تجهيز التربة أول ليلة أضاف '+h.night.harvestBonus+' غذاء للمحصود. ':'')+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' الوادي جاهز لاستقبال جيل جديد.');
       }else if(!f.harvestAt&&f.choice&&completed('granary').length){
         if(!counter('seed')&&f.choice==='rescue'&&counter('grain')>=6){h.stock.grain-=6;h.stock.seed=6;}
         if(!counter('seed')){alert('محتاج ٦ حبوب برّية عشان تعوّض البذور.');return;}
@@ -2873,7 +2952,9 @@ const historyMode=(()=>{
     if(!h)return;
     const p=data(),f=h.flags,[title,detail]=objectives();
     $('hist-title').textContent=p.title;$('hist-date').textContent=p.date;
-    $('hist-objective').textContent=title;$('hist-progress').textContent=detail;
+    if(!(h.chapter===0 && h.valley && h.valley.phase!=='settled')){
+      $('hist-objective').textContent=title;$('hist-progress').textContent=detail;
+    }
     const stock=Object.entries(h.stock).map(([k,v])=>'<span class="hist-stock-item">'+(k==='seed'?'<span aria-hidden="true">🌱</span>':stockKeys.includes(k)?iconMarkup(k):'<span class="age-art hist-res-art" aria-hidden="true" style="--age-position:'+(h.chapter*20)+'%"></span>')+resources[k]+' <b>'+Math.floor(v)+'</b></span>').join('');
     if(stock!==$('hist-stock').innerHTML)$('hist-stock').innerHTML=stock;
     $('hist-time').textContent=Math.floor(h.time/60)+':'+String(Math.floor(h.time%60)).padStart(2,'0')+(h.deadline?' / '+Math.floor(h.deadline/60)+':'+String(h.deadline%60).padStart(2,'0'):'');
@@ -2897,7 +2978,8 @@ const historyMode=(()=>{
       f.choice&&!h.journey&&!f.irrigated&&(h.chapter===3&&f.choice==='pact'||completed(p.build.kind).length>=(p.build.max||1));
     $('hist-act').disabled=!actionAvailable||terminal();
     const needChoice=!intro&&!terminal()&&!f.choice&&(h.chapter!==0||f.firstGrain>=6&&f.selected);
-    if(needChoice)choice(branching[h.chapter]);
+    if(h.chapter===0 && h.valley && h.valley.phase!=='settled'){valleyChoices();}
+    else if(needChoice)choice(branching[h.chapter]);
     else $('hist-choice').hidden=true;
   }
   function reveal(){
@@ -3085,6 +3167,10 @@ if (figures.naturalWidth) {
         line(view,[[xx,yy],[xx+4,yy+3]],'#694c34',1.15);if(f.harvestAt){const grown=clamp((h.time-(f.harvestAt-22))/22,.12,1);line(view,[[xx,yy],[xx-2,yy-10*grown]],grown>.8?'#ebc879':'#a1ad62',1.6);}
       }
       caption(p.landmark[2],x,y+34);
+      if(h.valley){
+        villages.forEach((name,i)=>caption(name+' · ماء '+h.valley.water[i]+'/2',240+i*220,188+i*70));
+        if(h.valley.grazing)caption(h.valley.grazing,460,280);
+      }
     }else{
       const [x,y]=p.landmark;
       if(h.chapter===1){
@@ -3195,7 +3281,14 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
   $('hist-build').onclick=()=>{mode=mode==='build'?'':'build';if(mode)alert('اختار مكان للمبنى. التكلفة '+$('hist-build').title+'.');update();};
   $('hist-cancel').onclick=cancelBuilding;$('hist-act').onclick=action;
   $('hist-start').onclick=()=>terminal()?open(h.chapter,false,true):finishIntro();$('hist-skip').onclick=finishIntro;
-  $('hist-next').onclick=()=>{if(h.result==='win'&&h.chapter+1<chapters.length)open(h.chapter+1);};
+  $('hist-next').onclick=()=>{
+    if(h.result!=='win'||h.chapter+1>=chapters.length)return;
+    if(!h.chapter && !h.valley){beginGeneration();return;}
+    if(h.valley && h.valley.phase!=='settled')return;
+    const valley=h.valley;
+    open(h.chapter+1);
+    if(valley){h.valley=valley;showIntro();save();}
+  };
   $('hist-home').onclick=close;$('hist-splash-home').onclick=close;
   $('hist-save').onclick=()=>save(true);
   $('hist-focus').onclick=()=>{if(!h.chapter&&objectives()[3]===3&&!h.buildings.some(b=>b.kind==='granary')){mode='build';alert('اختار مكان المخزن. التكلفة '+$('hist-build').title);update();return;}center={...objectives()[2]};zoom=Math.max(1.22,zoom);layout();};

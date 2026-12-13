@@ -5,7 +5,7 @@ const elements = {};
 const document = {body:{classList:{add(){},remove(){},toggle(){}}},
   createElement:()=>document.getElementById('new-canvas'),
   getElementById(id){
-    return elements[id] ??= {open:false,listeners:{},classList:{toggle(){},add(){}},dataset:{},setAttribute(name,value){if(name==='data-key')this.dataset.key=value;},setPointerCapture(){},getContext:()=>c,
+    return elements[id] ??= {open:false,listeners:{},classList:{toggle(){},add(){}},dataset:{},setAttribute(name,value){if(name==='data-key')this.dataset.key=value;},appendChild(el){elements[el.id]=el;},setPointerCapture(){},getContext:()=>c,
     addEventListener(name,fn){this.listeners[name]=fn;},getBoundingClientRect:()=>({width:1280,height:690,left:0,top:0}),
     showModal(){this.open=true;}, close(){this.open=false;}};
   }
