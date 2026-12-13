@@ -2466,10 +2466,14 @@ const historyMode=(()=>{
   }
   function updateTimeline(){
     $('timeline-options').innerHTML=chapters.map((p,i)=>'<button id="chapter-hist-'+i+'" '+(i>unlocked?'disabled':'')+'>'+p.title+'<small>'+p.date+'</small></button>').join('');
-    chapters.forEach((_,i)=>{$('chapter-hist-'+i).onclick=()=>{if(i<=unlocked) open(i);};});
+    chapters.forEach((_,i)=>{$('chapter-hist-'+i).onclick=()=>{if(i<=unlocked) open(i,false,true);};});
     $('menu-continue').disabled=!restore();
   }
-  function open(chapter=0,resume=false){
+  function open(chapter=0,resume=false,confirmReplacement=false){
+    if(confirmReplacement){
+      const saved=restore();
+      if(saved && !window.confirm('بدء فصل «'+chapters[chapter].title+'» هيستبدل حفظ «'+chapters[saved.chapter].title+'». تكمّل؟')) return false;
+    }
     h=resume?restore():init(chapter);
     if(!h) return false;
     screen.hidden=false;document.body.classList.add('historical');
@@ -2724,9 +2728,16 @@ const historyMode=(()=>{
     const f=h.flags,p=data(),site={x:p.landmark[0],y:p.landmark[1]};
     if(h.chapter===0){
       if(f.harvestAt&&h.time>=f.harvestAt&&!f.harvested){
-        const yieldAmount=f.planted*3+14;
-        h.stock.food=Math.min(limit('food'),counter('food')+yieldAmount);f.harvested=true;h.stock.grain+=Math.floor(f.planted/2);
-        finish(true,'الحصاد أضاف '+yieldAmount+' غذاء. '+(f.initialSeed?'احتفظت بـ'+f.initialSeed+' بذور بدل ما تستهلكها.':'أنقذت الموسم بجمع الغذاء والبذور من البرّية.')+' أهل القرية خزّنوا القمح، والفصل المصري اتفتح.');
+        const harvest={food:f.planted*3+14,grain:Math.floor(f.planted/2)};
+        const report=[];
+        for(const [kind,total] of Object.entries(harvest)){
+          const room=Math.max(0,limit(kind)-counter(kind));
+          const stored=Math.min(total,room);
+          h.stock[kind]=counter(kind)+stored;
+          report.push(resources[kind]+' — المحصود '+total+'، اتخزّن '+stored+'، والفائض '+(total-stored)+'.');
+        }
+        f.harvested=true;
+        finish(true,report.join(' ')+' '+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' اتفتح الفصل المصري.');
       }else if(!f.harvestAt&&f.choice&&completed('granary').length){
         if(!counter('seed')&&f.choice==='rescue'&&counter('grain')>=6){h.stock.grain-=6;h.stock.seed=6;}
         if(!counter('seed')){alert('محتاج ٦ حبوب برّية عشان تعوّض البذور.');return;}
@@ -3136,7 +3147,7 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
   $('hist-order').onclick=()=>{mode=mode==='order'?'':'order';update();};
   $('hist-build').onclick=()=>{mode=mode==='build'?'':'build';if(mode)alert('اختار مكان للمبنى. التكلفة '+$('hist-build').title+'.');update();};
   $('hist-cancel').onclick=cancelBuilding;$('hist-act').onclick=action;
-  $('hist-start').onclick=()=>terminal()?open(h.chapter):finishIntro();$('hist-skip').onclick=finishIntro;
+  $('hist-start').onclick=()=>terminal()?open(h.chapter,false,true):finishIntro();$('hist-skip').onclick=finishIntro;
   $('hist-next').onclick=()=>{if(h.result==='win'&&h.chapter+1<chapters.length)open(h.chapter+1);};
   $('hist-home').onclick=close;$('hist-splash-home').onclick=close;
   $('hist-save').onclick=()=>save(true);
@@ -3271,7 +3282,7 @@ function configureMenu(){
     for(const key of ['timeline','free','settings','civilization'])$(key+'-pane').hidden=key!==name;
   }
   const rule=()=>{$('free-rule').textContent=freeRuleNames[$('free-win').value];};$('free-win').onchange=rule;rule();
-  $('menu-story').onclick=()=>{gameAudio.init();historyMode.open(0);};
+  $('menu-story').onclick=()=>{if(historyMode.open(0,false,true)) gameAudio.init();};
   $('menu-continue').onclick=()=>{gameAudio.init();historyMode.open(0,true);};
   $('menu-free').onclick=()=>{panel('free');rule();};
   $('menu-record').onclick=()=>{

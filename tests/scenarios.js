@@ -585,3 +585,41 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
     return d.h.stock[key]===before[key]-cost+Math.floor(cost*.5*.75);
   }),'partial cancellation respects each paid resource in chapter '+chapter);
 }
+
+{
+  const slot='rise-of-power-history-v1';
+  historyMode.open(0);
+  let d=historyMode.debug();
+  d.h.time=45;
+  historyMode.save();
+  const original=localStorage.getItem(slot);
+  let prompts=0;
+  window.confirm=()=>{prompts++;return false;};
+  $('menu-story').onclick();
+  assert(prompts===1 && localStorage.getItem(slot)===original && d.h.time===45,'declining new story preserves saved and active campaign');
+  historyMode.updateTimeline();
+  $('chapter-hist-0').onclick();
+  assert(prompts===2 && localStorage.getItem(slot)===original,'timeline selection protects the same save slot');
+  $('menu-continue').onclick();
+  assert(prompts===2 && historyMode.debug().h.time===45,'continue restores without prompting');
+  window.confirm=()=>true;
+  $('menu-story').onclick();
+  assert(historyMode.debug().h.time===0 && localStorage.getItem(slot)!==original,'confirmed new story starts a fresh save');
+  for(const [food,grain] of [[0,0],[56,89],[58,90]]){
+    historyMode.open(0);
+    d=historyMode.debug(); d.finishIntro();
+    d.h.buildings.push({kind:'granary',id:'b1',progress:1,x:368,y:300});
+    Object.assign(d.h.flags,{choice:'seed',planted:8,initialSeed:8,harvestAt:20});
+    Object.assign(d.h.stock,{food,grain});d.h.time=21;
+    $('hist-act').onclick();
+    const foodIn=Math.min(58-food,38),grainIn=Math.min(90-grain,4);
+    assert(d.h.stock.food===food+foodIn && d.h.stock.grain===grain+grainIn,'harvest respects both capacities from '+food+'/'+grain);
+    assert(d.h.reason.includes('اتخزّن '+foodIn+'، والفائض '+(38-foodIn)) && d.h.reason.includes('اتخزّن '+grainIn+'، والفائض '+(4-grainIn)),'harvest report balances both resources from '+food+'/'+grain);
+    const finished=localStorage.getItem(slot);
+    window.confirm=()=>false;
+    $('hist-start').onclick();
+    assert(localStorage.getItem(slot)===finished,'declining replay preserves completed harvest');
+    historyMode.open(0,true);$('hist-act').onclick();
+    assert(localStorage.getItem(slot)===finished && historyMode.debug().h.reason===d.h.reason,'reloading preserves harvest report and prevents duplicate credit');
+  }
+}
