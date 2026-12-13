@@ -2460,6 +2460,7 @@ const historyMode=(()=>{
   function init(chapter){
     const p=chapters[chapter];
     return {version:1,buildLedgerVersion:1,chapter,time:0,speed:1,paused:false,step:0,result:'',message:'',messageUntil:0,serial:0,
+      night:chapter===0?{phase:'arrival',camp:'spring',jobs:['water','shelter','field','field']}:null,
       stock:{...p.stock},delivered:{},flags:{selected:false,choice:null,harvestAt:null,harvested:false,firstGrain:0,waterHeld:0},journey:null,deadline:chapter===1?180:chapter===2?170:chapter===4?175:0,
       units:Array.from({length:4},(_,i)=>({id:'u'+i,x:232+i*24,y:302+(i%2)*28,name:chapter===0?ids[i]:['مزارع','بنّاء','جامع مؤن','ناقل'][i],role:occupations[i],command:null,walk:0})),buildings:[],lastFood:0,hunger:0,
       seen:Array(24*15).fill(false)};
@@ -2481,8 +2482,12 @@ const historyMode=(()=>{
     selected=[];drag=null;mode='';pointer=null;last=0;stamp=0;zoom=1;center={x:W/2,y:H/2};intro=!resume&&!terminal();
     $('hist-choice').innerHTML='';
     $('hist-choice').setAttribute('data-key','');
+    Object.assign(home,camps[h.night?.phase==='done'?h.night.camp:'spring'].point);
+    $('hist-night').hidden=true;
+    $('hist-start').disabled=false;
     makeTerrain();layout();
-    if(intro) showIntro();
+    if(resume && h.night && h.night.phase!=='done'){intro=true;showIntro();if(h.night.phase==='planning')showNight();}
+    else if(intro) showIntro();
     else if(h.result) showEnd();
     else $('hist-splash').hidden=true;
     if(!resume) save();
@@ -2503,7 +2508,49 @@ const historyMode=(()=>{
     $('hist-splash-title').textContent=p.title;$('hist-splash-text').textContent=p.intro;
     $('hist-start').textContent='ابدأ الفصل';$('hist-start').hidden=false;$('hist-skip').hidden=false;$('hist-next').hidden=true;
   }
+  const camps={
+    spring:{name:'جنب العين',point:{x:184,y:287},trip:30,field:2},
+    field:{name:'جنب الحقل',point:{x:424,y:342},trip:60,field:3}
+  };
+  const nightJobs={water:'جلب الماء',shelter:'تجهيز المأوى',field:'تجهيز التربة',forage:'جمع غذاء بري'};
+  function nightTotals(n){
+    const camp=camps[n.camp], count=job=>n.jobs.filter(j=>j===job).length;
+    return {trips:count('water')*(60/camp.trip),beds:count('shelter')*4,
+      field:count('field')*camp.field,food:count('forage')*4};
+  }
+  function showNight(){
+    const n=h.night,panel=$('hist-night');
+    $('hist-splash-title').textContent='أول ليلة';
+    $('hist-splash-text').textContent='فاضل ساعة للنور ما يختفي. كل أسرة تختار شغلانة. رحلة العين تجيب حصتين، وأسرة واحدة تجهّز مأوى للأربع أسر. كل أسرة محتاجة حصة ماء ووجبة.';
+    panel.hidden=false;
+    panel.innerHTML='<label>مكان المأوى <select id="night-camp">'+Object.entries(camps).map(([k,c])=>'<option value="'+k+'">'+c.name+'</option>').join('')+'</select></label> '+
+      ids.map((name,i)=>'<label>أسرة '+name+' <select id="night-job-'+i+'">'+Object.entries(nightJobs).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label> ').join('')+'<p id="night-report" aria-live="polite"></p>';
+    function previewNight(){
+      const t=nightTotals(n),c=camps[n.camp];
+      $('night-report').textContent='رحلة العين '+c.trip+' دقيقة · الرحلات '+t.trips+' · الماء '+(2*t.trips)+'/4 · أماكن النوم '+t.beds+'/4 · المؤن '+(counter('food')+t.food)+'/4 · تجهيز التربة يضيف '+t.field+' غذاء للحصاد.';
+      $('hist-start').disabled=t.trips<2||t.beds<4||counter('food')+t.food<4;
+    }
+    const selector=$('night-camp');selector.value=n.camp;
+    selector.onchange=()=>{n.camp=selector.value;previewNight();save();};
+    n.jobs.forEach((job,i)=>{const el=$('night-job-'+i);el.value=job;
+      el.onchange=()=>{n.jobs[i]=el.value;previewNight();save();};});
+    $('hist-start').textContent='اقضِ الليلة';$('hist-skip').hidden=true;
+    previewNight();
+  }
   function finishIntro(){
+    if(h.night?.phase==='arrival'){
+      h.night.phase='planning';showNight();save();return;
+    }
+    if(h.night?.phase==='planning'){
+      const n=h.night,t=nightTotals(n);
+      if(t.trips<2||t.beds<4||counter('food')+t.food<4)return;
+      n.phase='done';n.harvestBonus=t.field;
+      h.stock.food=Math.min(limit('food'),counter('food')+t.food-4);
+      const point=camps[n.camp].point;
+      for(const u of h.units){u.x+=point.x-home.x;u.y+=point.y-home.y;}
+      Object.assign(home,point);makeTerrain();reveal();
+      $('hist-night').hidden=true;save();
+    }
     intro=false;$('hist-splash').hidden=true;alert('اضغط على الهدف عشان تعرف الخطوة أو تروح لمكانها.');update();
   }
   function finish(win,reason){
@@ -2728,7 +2775,7 @@ const historyMode=(()=>{
     const f=h.flags,p=data(),site={x:p.landmark[0],y:p.landmark[1]};
     if(h.chapter===0){
       if(f.harvestAt&&h.time>=f.harvestAt&&!f.harvested){
-        const harvest={food:f.planted*3+14,grain:Math.floor(f.planted/2)};
+        const harvest={food:f.planted*3+14+(h.night?.harvestBonus||0),grain:Math.floor(f.planted/2)};
         const report=[];
         for(const [kind,total] of Object.entries(harvest)){
           const room=Math.max(0,limit(kind)-counter(kind));
@@ -2737,7 +2784,7 @@ const historyMode=(()=>{
           report.push(resources[kind]+' — المحصود '+total+'، اتخزّن '+stored+'، والفائض '+(total-stored)+'.');
         }
         f.harvested=true;
-        finish(true,report.join(' ')+' '+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' اتفتح الفصل المصري.');
+        finish(true,report.join(' ')+' '+(h.night?.phase==='done'?'تجهيز التربة أول ليلة أضاف '+h.night.harvestBonus+' غذاء للمحصود. ':'')+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' اتفتح الفصل المصري.');
       }else if(!f.harvestAt&&f.choice&&completed('granary').length){
         if(!counter('seed')&&f.choice==='rescue'&&counter('grain')>=6){h.stock.grain-=6;h.stock.seed=6;}
         if(!counter('seed')){alert('محتاج ٦ حبوب برّية عشان تعوّض البذور.');return;}

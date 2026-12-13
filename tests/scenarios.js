@@ -436,6 +436,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   $('menu-story').onclick();
   assert(at().chapter===0&&at().units.length===4&&Object.keys(at().stock).join()==='grain,food,wood,seed','historical main entry starts four workers with period resources only');
   $('hist-start').onclick();
+  $('hist-start').onclick();
   collect(0,'grain');collect(1,'wood');
   histTick(8);
   assert(at().flags.firstGrain>=6 && at().step===2,'trackpad order deposits wild grain and reaches the seed choice');
@@ -513,7 +514,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   assert(game.result==='انتصار الراية الزرقا','completed civic project triggers free project victory');
 }
 {
-  historyMode.open(0);const d=historyMode.debug(); d.finishIntro();
+  historyMode.open(0);const d=historyMode.debug(); d.finishIntro(); if(d.h.night?.phase==='planning') d.finishIntro();
   d.select(['u3']);Object.assign(d.h.flags,{selected:true,firstGrain:8,choice:'seed'});
   d.h.stock.wood=60;d.update();
   $('hist-focus').onclick();
@@ -530,7 +531,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
 {
   historyMode.open(0);
   let d = historyMode.debug();
-  d.finishIntro();
+  d.finishIntro(); if(d.h.night?.phase==='planning') d.finishIntro();
   d.select(['u3']);
   const site = {x:368, y:300};
   $('hist-build').onclick();
@@ -565,7 +566,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
 for(const [chapter,spec] of historicalData.chapters.entries()){
   historyMode.open(chapter);
   const d=historyMode.debug();
-  d.finishIntro();
+  d.finishIntro(); if(d.h.night?.phase==='planning') d.finishIntro();
   const before={...d.h.stock};
   for(const [key,value] of Object.entries(spec.build.cost)){
     before[key]=value+10;
@@ -607,7 +608,8 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(historyMode.debug().h.time===0 && localStorage.getItem(slot)!==original,'confirmed new story starts a fresh save');
   for(const [food,grain] of [[0,0],[56,89],[58,90]]){
     historyMode.open(0);
-    d=historyMode.debug(); d.finishIntro();
+    d=historyMode.debug(); d.finishIntro(); if(d.h.night?.phase==='planning') d.finishIntro();
+    delete d.h.night; // A pre-first-night harvest has no soil bonus.
     d.h.buildings.push({kind:'granary',id:'b1',progress:1,x:368,y:300});
     Object.assign(d.h.flags,{choice:'seed',planted:8,initialSeed:8,harvestAt:20});
     Object.assign(d.h.stock,{food,grain});d.h.time=21;
@@ -622,4 +624,42 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
     historyMode.open(0,true);$('hist-act').onclick();
     assert(localStorage.getItem(slot)===finished && historyMode.debug().h.reason===d.h.reason,'reloading preserves harvest report and prevents duplicate credit');
   }
+}
+
+{
+  function change(id,value){const el=$(id);el.value=value;el.onchange();}
+  for(const camp of ['spring','field']){
+    historyMode.open(0);
+    $('hist-start').onclick();
+    change('night-camp',camp);
+    if(camp==='field'){
+      assert($('hist-start').disabled,'distant spring requires a second water carrier');
+      $('hist-start').onclick();
+      assert(historyMode.debug().h.night.phase==='planning','unwatered households cannot end the night');
+      change('night-job-2','water');
+    }
+    historyMode.open(0,true);
+    let d=historyMode.debug();
+    assert(!$('hist-night').hidden && $('night-camp').value===camp,'night choices survive reload at '+camp);
+    const before=d.h.stock.food;
+    $('hist-start').onclick();
+    assert(d.h.stock.food===before-4 && d.h.night.phase==='done','each household eats once at '+camp);
+    historyMode.open(0,true);d=historyMode.debug();
+    assert(d.h.stock.food===before-4 && $('hist-night').hidden,'morning resumes without charging supper again');
+    d.h.stock.food=0;
+    d.h.buildings.push({kind:'granary',id:'b1',progress:1,x:368,y:300});
+    Object.assign(d.h.flags,{choice:'seed',initialSeed:8,planted:8,harvestAt:20});
+    d.h.time=21; $('hist-act').onclick();
+    assert(d.h.result==='win' && d.h.stock.food===(camp==='spring'?42:41),'same eight seeds yield different harvest at '+camp);
+  }
+  historyMode.open(0);
+  let d=historyMode.debug();d.h.stock.food=0;
+  $('hist-start').onclick();
+  assert($('hist-start').disabled,'empty food stores require foraging');
+  change('night-job-3','forage');
+  assert(!$('hist-start').disabled,'one foraging household feeds four');
+  change('night-job-1','field');
+  assert($('hist-start').disabled,'all four families need shelter');
+  change('night-job-1','shelter');$('hist-start').onclick();
+  assert(d.h.stock.food===0 && d.h.night.phase==='done','foraging recovers a night without food');
 }

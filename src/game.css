@@ -171,3 +171,6 @@ body:not(.historical)>header .brand h1{font-size:22px}.dock{gap:8px;padding:7px 
 .hist-res-art{width:17px;height:17px;background-position:0 var(--age-position)}
 
 @media(min-width:700px){.hist-top{align-items:center;flex-wrap:nowrap;gap:6px;padding:4px 8px;min-height:44px}#hist-stock{flex-wrap:nowrap;gap:4px;overflow-x:auto}.hist-stock-item{padding:3px 5px}.hist-dock{min-height:49px;padding:5px 9px}}
+
+.hist-splash { overflow-y: auto; align-items: safe center; }
+#hist-night label { display: inline-block; margin: 3px; }
