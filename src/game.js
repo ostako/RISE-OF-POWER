@@ -2443,6 +2443,15 @@ const historyMode=(()=>{
   function restore(){
     const record=read(key,null);
     if(!record||record.version!==1||!chapters[record.chapter]||!Array.isArray(record.units)||!Array.isArray(record.buildings))return null;
+    if (!record.buildLedgerVersion) {
+      // Earlier builds checked affordability but never debited construction costs.
+      const allowed = chapters[record.chapter].stock;
+      for (const key of Object.keys(record.stock)) {
+        if (!Object.hasOwn(allowed, key)) delete record.stock[key];
+      }
+      for (const building of record.buildings) building.cost = {};
+      record.buildLedgerVersion = 1;
+    }
     record.paused=false;
     return record;
   }
@@ -2450,7 +2459,7 @@ const historyMode=(()=>{
   function alert(message){h.message=message;h.messageUntil=h.time+5;}
   function init(chapter){
     const p=chapters[chapter];
-    return {version:1,chapter,time:0,speed:1,paused:false,step:0,result:'',message:'',messageUntil:0,serial:0,
+    return {version:1,buildLedgerVersion:1,chapter,time:0,speed:1,paused:false,step:0,result:'',message:'',messageUntil:0,serial:0,
       stock:{...p.stock},delivered:{},flags:{selected:false,choice:null,harvestAt:null,harvested:false,firstGrain:0,waterHeld:0},journey:null,deadline:chapter===1?180:chapter===2?170:chapter===4?175:0,
       units:Array.from({length:4},(_,i)=>({id:'u'+i,x:232+i*24,y:302+(i%2)*28,name:chapter===0?ids[i]:['مزارع','بنّاء','جامع مؤن','ناقل'][i],role:occupations[i],command:null,walk:0})),buildings:[],lastFood:0,hunger:0,
       seen:Array(24*15).fill(false)};
@@ -2575,10 +2584,14 @@ const historyMode=(()=>{
     const spec=availableBuild();
     if(h.buildings.filter(b=>b.kind===spec.kind).length>=(spec.max||1)){alert('وصلت لعدد المباني المطلوب هنا.');return;}
     if(!canPlace(point)){alert('اختار أرض فاضية بعيد عن المباني والمياه.');return;}
-    if(!afford(spec.cost)){alert('المواد المطلوبة للبناء مش كفاية.');return;}
+    if(!afford(spec.cost)){
+      const missing=Object.entries(spec.cost).filter(([key,need])=>counter(key)<need)
+        .map(([key,need])=>(need-counter(key))+' '+resources[key]);
+      alert('ناقصك '+missing.join(' و')+' لبناء '+spec.name+'.');return;
+    }
     const people=h.units.filter(u=>selected.includes(u.id));
     const worker=(people.length?people:h.units).reduce((a,b)=>distance(a,point)<distance(b,point)?a:b);
-    charge(spec);
+    charge(spec.cost);
     const building={id:'b'+(++h.serial),kind:spec.kind,x:point.x,y:point.y,progress:0,time:spec.time,cost:{...spec.cost},label:spec.name};
     h.buildings.push(building);
     worker.orders=[];worker.command={action:'build',target:building.id};
@@ -2593,7 +2606,7 @@ const historyMode=(()=>{
     });
     h.buildings=h.buildings.filter(b=>b!==building);
     for(const u of h.units) if(u.command?.target===building.id) u.command=null;
-    selected=[];alert('اتلغى البناء. استردّيت '+amount.join(' و')+'.');update();
+    selected=[];alert(amount.length?'اتلغى البناء. استردّيت '+amount.join(' و')+'.':'اتلغى البناء القديم. لم تُدفع مواد عند إنشائه.');update();
   }
   function order(point,append=false){
     if(mode==='build'){buildAt(point);return;}

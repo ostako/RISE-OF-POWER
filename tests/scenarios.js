@@ -526,3 +526,62 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   const sprite=document.getElementById('new-canvas');sprite.naturalWidth=920;sprite.naturalHeight=920;
   d.frameShape();
 }
+
+{
+  historyMode.open(0);
+  let d = historyMode.debug();
+  d.finishIntro();
+  d.select(['u3']);
+  const site = {x:368, y:300};
+  $('hist-build').onclick();
+  d.order(site);
+  assert(d.h.stock.wood===12 && !d.h.buildings.length && d.h.message.includes('2 الأخشاب'), 'rejected granary states missing wood and preserves stock');
+  d.h.stock.wood=20;
+  d.order(site);
+  assert(d.h.stock.wood===6 && d.h.buildings.length===1, 'placing a granary debits exactly fourteen wood');
+  historyMode.save();
+  historyMode.open(0,true);
+  d=historyMode.debug();
+  assert(d.h.stock.wood===6 && d.h.buildings[0].cost.wood===14,'resuming construction preserves payment');
+  d.select([d.h.buildings[0].id]);
+  $('hist-cancel').onclick();
+  $('hist-cancel').onclick();
+  assert(d.h.stock.wood===16 && !d.h.buildings.length,'immediate cancellation returns ten wood exactly once');
+
+  const key='rise-of-power-history-v1';
+  const old=JSON.parse(localStorage.getItem(key));
+  delete old.buildLedgerVersion;
+  old.stock.wood=20;
+  old.stock.kind=null;
+  localStorage.setItem(key,JSON.stringify(old));
+  historyMode.open(0,true);
+  d=historyMode.debug();
+  assert(d.h.stock.wood===20 && !Object.hasOwn(d.h.stock,'kind'),'legacy balances preserved and non-resource fields removed');
+  d.select([d.h.buildings[0].id]);
+  $('hist-cancel').onclick();
+  assert(d.h.stock.wood===20,'legacy unpaid construction gives no refund');
+}
+
+for(const [chapter,spec] of historicalData.chapters.entries()){
+  historyMode.open(chapter);
+  const d=historyMode.debug();
+  d.finishIntro();
+  const before={...d.h.stock};
+  for(const [key,value] of Object.entries(spec.build.cost)){
+    before[key]=value+10;
+    d.h.stock[key]=before[key];
+  }
+  const site={x:520,y:396};
+  d.buildAt(site);
+  const keys=Object.keys(before);
+  assert(d.h.buildings.length===1 && Object.keys(d.h.stock).length===keys.length &&
+    keys.every(key=>d.h.stock[key]===before[key]-(spec.build.cost[key]||0)),
+    'construction only charges listed resources in chapter '+chapter);
+  d.h.buildings[0].progress=.5;
+  d.select([d.h.buildings[0].id]);
+  $('hist-cancel').onclick();
+  assert(keys.every(key=>{
+    const cost=spec.build.cost[key]||0;
+    return d.h.stock[key]===before[key]-cost+Math.floor(cost*.5*.75);
+  }),'partial cancellation respects each paid resource in chapter '+chapter);
+}
