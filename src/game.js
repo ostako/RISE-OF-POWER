@@ -13,8 +13,11 @@ const art={
   village:'assets/village-buildings.png',
   civilization:key=>artRoot+'covers/'+key+'.jpg',
   icon:(era,kind)=>artRoot+'icons/'+eraArt[clampEra(era)]+'-'+kind+'.jpg',
-  portrait:(era,role)=>artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png'
+  portrait:(era,role)=>artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png',
+  resource:key=>artRoot+'resources/'+key+'.png'
 };
+// Story resources with their own picture in assets/Rise-of-Power-Art/resources.
+const storyResources=['grain','seed','stone','clay','water','oil'];
 function clampEra(era){return Math.max(0,Math.min(eraArt.length-1,Math.floor(Number(era)||0)));}
 function cssUrl(path){return "url('"+path+"')";}
 function artStyle(path){return 'background-image:'+cssUrl(path);}
@@ -2554,6 +2557,8 @@ const historyMode=(()=>{
   const ground=document.createElement('canvas');ground.width=W;ground.height=H;
   const land=ground.getContext('2d');
   let h=null,unlocked=read(progressKey,0),intro=false,mode='',selected=[],drag=null,pointer=null,last=0,stamp=0,stockMarkup='';
+  // Story resources use their own pictures; food, wood and gold keep the line icons of the main game.
+  const resourceIcon=k=>storyResources.includes(k)?'<span class="hist-res-art" aria-hidden="true" style="'+artStyle(art.resource(k))+'"></span>':iconMarkup(iconShapes[k]?k:'food');
   // One portrait per family, used by both the map figure and the selection card.
   const familyPortrait=['farmer','artisan','farmer','courier'];
   const familyRole=id=>familyPortrait[Number(String(id).slice(1))]||'farmer';
@@ -3086,7 +3091,7 @@ const historyMode=(()=>{
     if(!(h.chapter===0 && h.valley && h.valley.phase!=='settled')){
       $('hist-objective').textContent=title;$('hist-progress').textContent=detail;
     }
-    const stock=Object.entries(h.stock).map(([k,v])=>'<span class="hist-stock-item">'+(k==='seed'?'<span aria-hidden="true">🌱</span>':stockKeys.includes(k)?iconMarkup(k):'<span class="age-art hist-res-art" aria-hidden="true" style="'+artStyle(art.icon(h.chapter,'resource'))+'"></span>')+resources[k]+' <b>'+Math.floor(v)+'</b></span>').join('');
+    const stock=Object.entries(h.stock).map(([k,v])=>'<span class="hist-stock-item" data-resource="'+k+'">'+resourceIcon(k)+resources[k]+' <b>'+Math.floor(v)+'</b></span>').join('');
     if(stock!==stockMarkup){$('hist-stock').innerHTML=stock;stockMarkup=stock;}
     $('hist-time').textContent=Math.floor(h.time/60)+':'+String(Math.floor(h.time%60)).padStart(2,'0')+(h.deadline?' / '+Math.floor(h.deadline/60)+':'+String(h.deadline%60).padStart(2,'0'):'');
     $('hist-speed').textContent=h.speed+'×';$('hist-pause').textContent=h.paused?'استئناف':'إيقاف';

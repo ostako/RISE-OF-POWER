@@ -172,7 +172,7 @@ body:not(.historical)>header .brand h1{font-size:22px}.dock{gap:8px;padding:7px 
 .mission{width:min(245px,61%);padding:6px 8px}
 .hist-identity{display:flex;align-items:center;gap:7px}.hist-portrait{flex:none;width:32px;height:38px;border:1px solid #94794f;border-radius:4px;background-color:#394739}.hist-portrait.atlas-portrait{flex:none;width:32px;height:38px;background-size:cover;background-position:center bottom;background-repeat:no-repeat}
 .hist-story-art{display:block;width:100%;aspect-ratio:3.8;background-size:cover;background-position:center 45%;border:1px solid #9b7951;border-radius:5px;margin-bottom:9px;background-color:#6a5336}
-.hist-res-art{width:17px;height:17px}
+.hist-res-art{display:inline-block;flex:none;width:20px;height:20px;background-size:contain;background-position:center;background-repeat:no-repeat}
 
 @media(min-width:700px){.hist-top{align-items:center;flex-wrap:nowrap;gap:6px;padding:4px 8px;min-height:44px}#hist-stock{flex-wrap:nowrap;gap:4px;overflow-x:auto}.hist-stock-item{padding:3px 5px}.hist-dock{min-height:49px;padding:5px 9px}}
 
