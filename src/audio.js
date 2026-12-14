@@ -41,11 +41,16 @@ const gameAudio=(()=>{
   let ctx=null,bus=null,buffers=new Map(),loading=null,lastPlay=new Map(),voices=0;
   let view=null,mood='menu',intensity=0,scene={water:false,birds:false},ambient=null;
   let seq={step:0,next:0,phrase:[],bar:0};
-  // Osama's tracks: «The Four-Motif Journey» on the start screen, «Living Civilization» while playing
-  // (story and battles). Each streams through an <audio> element, so the long files are never
-  // decoded into memory, and still goes through the music bus for volume and mute.
-  const tracks={menu:{file:'theme',gain:1.6},story:{file:'play',gain:1.1},battle:{file:'play',gain:1.1}};
+  // Osama's tracks: «The Four-Motif Journey» on the start screen, «Living Civilization» while playing,
+  // «Calculated Tension» when the enemy is at the gates, «Triumph of Pharaoh» once after a win.
+  // Each streams through an <audio> element, so the long files are never decoded into memory,
+  // and still goes through the music bus for volume and mute.
+  const tracks={menu:{file:'theme',gain:1.6},story:{file:'play',gain:1.1},battle:{file:'play',gain:1.1},
+    tension:{file:'tension',gain:1.05},victory:{file:'victory-theme',gain:1.5,once:true}};
   const players=new Map();
+  // Tension starts at once and holds for 15 s after the last threat, so short lulls don't flip the music.
+  let tenseUntil=-1;
+  const current=()=>mood==='battle'&&ctx&&ctx.currentTime<tenseUntil?tracks.tension:tracks[mood];
 
   function store(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs));}catch{}}
   function syncControls(){
@@ -143,29 +148,33 @@ const gameAudio=(()=>{
 
   function startTheme(){
     if(typeof Audio!=='function'||!ctx.createMediaElementSource)return;
-    for(const file of new Set(Object.values(tracks).map(t=>t.file))){
-      const el=new Audio(url(file));el.loop=true;el.preload=file==='theme'?'auto':'metadata';
+    for(const track of Object.values(tracks)){
+      const file=track.file;if(players.has(file))continue;
+      const el=new Audio(url(file));el.loop=!track.once;el.preload=file==='theme'?'auto':'metadata';
+      // The victory piece plays once, then the start-screen theme returns.
+      if(track.once)el.addEventListener('ended',()=>{el.currentTime=0;if(mood==='victory')setMood('menu');});
       const gain=ctx.createGain();gain.gain.value=0;
       ctx.createMediaElementSource(el).connect(gain);gain.connect(bus.music);
       players.set(file,{el,gain,stop:0});
     }
     applyTheme();
   }
-  function themeActive(){return players.has(tracks[mood]?.file);}
+  function themeActive(){return players.has(current()?.file);}
   function applyTheme(){
     if(!ctx||!players.size)return;
-    const wanted=tracks[mood];
+    const wanted=current();
     const now=ctx.currentTime;
     for(const [file,p] of players){
       p.gain.gain.cancelScheduledValues(now);p.gain.gain.setValueAtTime(p.gain.gain.value,now);
       clearTimeout(p.stop);
       if(wanted?.file===file){
         // Story and battles share a track, so moving between them never restarts it.
+        if(wanted.once&&p.el.paused)p.el.currentTime=0;
         if(p.el.paused)p.el.play().catch(()=>{});
         p.gain.gain.linearRampToValueAtTime(wanted.gain,now+1.2);
       }else{
         p.gain.gain.linearRampToValueAtTime(0,now+1.5);
-        p.stop=setTimeout(()=>{if(tracks[mood]?.file!==file)p.el.pause();},1600);
+        p.stop=setTimeout(()=>{if(current()?.file!==file)p.el.pause();},1600);
       }
     }
   }
@@ -193,13 +202,16 @@ const gameAudio=(()=>{
   function setScene(next){scene={water:false,birds:false,...next};applyScene();}
 
   // ---- music: a sequencer on a 16th-note grid, scheduled a little ahead of time ----
-  function setMood(next,level=0){
-    if(!moods[next])return;
-    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();applyTheme();}
+  function setMood(next,level=0,threat=false){
+    if(!moods[next]&&!tracks[next])return;
+    const before=current()?.file;
+    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();}
     intensity=Math.max(0,Math.min(1,level));
+    if(ctx&&next==='battle'&&(threat||intensity>.35))tenseUntil=ctx.currentTime+15;
+    if(current()?.file!==before)applyTheme();
   }
   function note(degree,octave=0){
-    const scale=maqams[moods[mood].maqam],len=scale.length;
+    const scale=maqams[(moods[mood]||moods.menu).maqam],len=scale.length;
     const index=((degree%len)+len)%len,shift=Math.floor(degree/len)+octave;
     return scale[index]+12*shift;
   }
@@ -223,7 +235,7 @@ const gameAudio=(()=>{
     return notes;
   }
   function drums(step,when){
-    const kind=moods[mood].drum,hot=intensity;
+    const kind=(moods[mood]||moods.menu).drum,hot=intensity;
     if(kind==='maqsum'){
       // Maqsum: DUM tak . tak DUM . tak .  (eighth notes)
       if(step%2)return;
@@ -260,7 +272,8 @@ const gameAudio=(()=>{
   }
   function schedule(){
     if(!ready()||!buffers.size)return;
-    const now=ctx.currentTime,{tempo}=moods[mood];
+    const now=ctx.currentTime,{tempo}=moods[mood]||moods.menu;
+    if(mood==='battle'&&tenseUntil>0&&now>=tenseUntil){tenseUntil=-1;applyTheme();}
     const beat=60/(tempo*(mood==='battle'?1+.12*intensity:1)),sixteenth=beat/4;
     if(seq.next<now)seq.next=now+.05;
     while(seq.next<now+.25){tickMusic(seq.next,beat);seq.next+=sixteenth;}
@@ -282,6 +295,6 @@ const gameAudio=(()=>{
   }
   // Story calls by its own names.
   function play(kind,point){return sfx({chapter:'victory',build:'built'}[kind]||kind,point);}
-  return {files:()=>[...names,'theme','play'].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
-    state:()=>({tracks:Object.fromEntries([...players].map(([f,p])=>[f,{playing:!p.el.paused,time:p.el.currentTime,gain:p.gain.gain.value}])),context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
+  return {files:()=>[...names,...new Set(Object.values(tracks).map(t=>t.file))].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
+    state:()=>({tense:Boolean(ctx&&ctx.currentTime<tenseUntil),tracks:Object.fromEntries([...players].map(([f,p])=>[f,{playing:!p.el.paused,time:p.el.currentTime,gain:p.gain.gain.value}])),context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
 })();
