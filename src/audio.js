@@ -41,6 +41,11 @@ const gameAudio=(()=>{
   let ctx=null,bus=null,buffers=new Map(),loading=null,lastPlay=new Map(),voices=0;
   let view=null,mood='menu',intensity=0,scene={water:false,birds:false},ambient=null;
   let seq={step:0,next:0,phrase:[],bar:0};
+  // Osama's tracks: «The Four-Motif Journey» on the start screen, «Living Civilization» while playing
+  // (story and battles). Each streams through an <audio> element, so the long files are never
+  // decoded into memory, and still goes through the music bus for volume and mute.
+  const tracks={menu:{file:'theme',gain:1.6},story:{file:'play',gain:1.1},battle:{file:'play',gain:1.1}};
+  const players=new Map();
 
   function store(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs));}catch{}}
   function syncControls(){
@@ -83,6 +88,7 @@ const gameAudio=(()=>{
       for(const key of ['music','effects','ambient']){bus[key]=ctx.createGain();bus[key].connect(bus.master);}
       levels();
       load();
+      startTheme();
       startAmbient();
       setInterval(schedule,90);
     }
@@ -135,6 +141,35 @@ const gameAudio=(()=>{
     return played;
   }
 
+  function startTheme(){
+    if(typeof Audio!=='function'||!ctx.createMediaElementSource)return;
+    for(const file of new Set(Object.values(tracks).map(t=>t.file))){
+      const el=new Audio(url(file));el.loop=true;el.preload=file==='theme'?'auto':'metadata';
+      const gain=ctx.createGain();gain.gain.value=0;
+      ctx.createMediaElementSource(el).connect(gain);gain.connect(bus.music);
+      players.set(file,{el,gain,stop:0});
+    }
+    applyTheme();
+  }
+  function themeActive(){return players.has(tracks[mood]?.file);}
+  function applyTheme(){
+    if(!ctx||!players.size)return;
+    const wanted=tracks[mood];
+    const now=ctx.currentTime;
+    for(const [file,p] of players){
+      p.gain.gain.cancelScheduledValues(now);p.gain.gain.setValueAtTime(p.gain.gain.value,now);
+      clearTimeout(p.stop);
+      if(wanted?.file===file){
+        // Story and battles share a track, so moving between them never restarts it.
+        if(p.el.paused)p.el.play().catch(()=>{});
+        p.gain.gain.linearRampToValueAtTime(wanted.gain,now+1.2);
+      }else{
+        p.gain.gain.linearRampToValueAtTime(0,now+1.5);
+        p.stop=setTimeout(()=>{if(tracks[mood]?.file!==file)p.el.pause();},1600);
+      }
+    }
+  }
+
   // ---- ambience: wind always, water near rivers and seas, birds in the story ----
   function startAmbient(){
     const length=ctx.sampleRate*4,buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);
@@ -160,7 +195,7 @@ const gameAudio=(()=>{
   // ---- music: a sequencer on a 16th-note grid, scheduled a little ahead of time ----
   function setMood(next,level=0){
     if(!moods[next])return;
-    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();}
+    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();applyTheme();}
     intensity=Math.max(0,Math.min(1,level));
   }
   function note(degree,octave=0){
@@ -204,6 +239,7 @@ const gameAudio=(()=>{
     }
   }
   function tickMusic(when,beat){
+    if(themeActive()){seq.step++;return;}
     const step=seq.step%16;
     drums(step,when);
     if(mood==='battle'){
@@ -246,6 +282,6 @@ const gameAudio=(()=>{
   }
   // Story calls by its own names.
   function play(kind,point){return sfx({chapter:'victory',build:'built'}[kind]||kind,point);}
-  return {init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
-    state:()=>({context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
+  return {files:()=>[...names,'theme','play'].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
+    state:()=>({tracks:Object.fromEntries([...players].map(([f,p])=>[f,{playing:!p.el.paused,time:p.el.currentTime,gain:p.gain.gain.value}])),context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
 })();

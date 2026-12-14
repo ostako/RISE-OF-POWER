@@ -1060,4 +1060,6 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   gameAudio.setMuted(true);
   assert(JSON.parse(localStorage.getItem('rise-of-power-audio-v1')).muted===true&&$('mute').attributes['aria-pressed']==='true','mute is remembered and shown');
   gameAudio.setMuted(false);
+  const missing=gameAudio.files().filter(f=>!fileExists(f));
+  assert(!missing.length&&gameAudio.files().includes('assets/audio/theme.mp3')&&gameAudio.files().includes('assets/audio/play.mp3'),'every sound file and both music tracks ship with the game'+(missing.length?': '+missing.join(', '):''));
 }
