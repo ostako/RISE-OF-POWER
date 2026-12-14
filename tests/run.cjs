@@ -23,4 +23,4 @@ function imageSize(file) {
   }
   return 'unknown';
 }
-vm.runInNewContext([read('browser-stub.js'), read('../src/terrain-data.js'), source.replace(entry, probe), read('scenarios.js')].join('\n'), {console, fileExists, imageSize});
+vm.runInNewContext([read('browser-stub.js'), read('../src/terrain-data.js'), read('../src/audio.js'), source.replace(entry, probe), read('scenarios.js')].join('\n'), {console, fileExists, imageSize});
