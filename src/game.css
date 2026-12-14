@@ -178,3 +178,7 @@ body:not(.historical)>header .brand h1{font-size:22px}.dock{gap:8px;padding:7px 
 
 .hist-splash { overflow-y: auto; align-items: safe center; }
 #hist-night label { display: inline-block; margin: 3px; }
+
+.chronicle.fresh::backdrop{background:#0d0f0b}
+.settings-note{font-size:12px;color:#e3cfa9;margin:12px 0 8px}
+#small-screen p{line-height:1.7}

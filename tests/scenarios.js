@@ -798,7 +798,13 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   const leader=game.units.find(u=>u.kind==='leader'&&u.team===0);
   assert(leader&&leader.max===types.leader.hp,'leader joins the army');
   selection=[leader];portraitIcon=null;updateUI();
-  assert($('selection-portrait').innerHTML.includes('portraits/egypt-leader.png'),'leader shows the leader portrait of the era');
+  game.civilization='egypt';portraitIcon=null;updateUI();
+  assert($('selection-portrait').innerHTML.includes('portraits/egypt-leader.png'),'leader shows the leader portrait of the chosen civilization');
+  game.civilization='babylon';portraitIcon=null;updateUI();
+  assert($('selection-portrait').innerHTML.includes('portraits/babylon-leader.png')&&$('current-age-art').getAttribute('style').includes('icons/babylon-resource.jpg'),'portraits and the age badge follow the chosen civilization');
+  game.age=0;portraitIcon=null;updateUI();
+  assert($('selection-portrait').innerHTML.includes('portraits/settlement-leader.png')&&$('current-age-art').getAttribute('style').includes('icons/settlement-architecture.jpg'),'the first age is the shared village for every civilization');
+  game.age=1;
 
   const ally=spawn('guard',0,leader.x+20,leader.y),dummy=spawn('worker',1,ally.x+10,ally.y);dummy.max=dummy.hp=500;
   ally.cooldown=0;engage(ally,dummy,0);
@@ -930,4 +936,30 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   painted('green');
   assert(!game.terrain&&nodes[0].side===0,'classic maps keep the river layout');
   freeOptions=null;
+}
+
+{
+  // Menu: nothing to return to before the first match, and no live battle behind it.
+  assert(ageIcon(3,'egypt').includes('egypt-architecture')&&ageIcon(4,'egypt').includes('egypt-authority')&&ageIcon(2,null).includes('assyria-architecture'),'age icons come from the chosen civilization, era art without one');
+  matchStarted=false;openMenu();
+  assert($('continue-current').hidden===true,'no «return to match» before a match starts');
+  freeOptions=null;reset(0);openMenu();
+  assert(matchStarted&&$('continue-current').hidden===false,'«return to match» appears once a match is running');
+  chooseCivilization('greece');
+  assert($('battle-civ').textContent.includes('الإغريق')&&$('chronicle-ages').innerHTML.includes('greece-'),'campaign pane names the chosen civilization and ages show its art');
+  localStorage.setItem('rise-of-power-free-v1','x');localStorage.setItem('rise-of-powers-civilization','greece');
+  window.confirm=()=>true;$('reset-progress').onclick();
+  assert(localStorage.getItem('rise-of-power-free-v1')===null&&localStorage.getItem('rise-of-powers-civilization')===null,'reset progress clears every saved key');
+}
+{
+  // Story labels never sit on top of each other.
+  const {chapters}=historicalData;
+  const boxes=(chapter)=>[...chapter.sites.map(([,x,y,label])=>({x,y:y+26,label})),{x:chapter.landmark[0],y:chapter.landmark[1]+34,label:chapter.landmark[2]}]
+    .map(b=>({...b,w:b.label.length*8.5,h:18}));
+  const clashes=[];
+  chapters.forEach((chapter,i)=>{const list=boxes(chapter);for(let a=0;a<list.length;a++)for(let b=a+1;b<list.length;b++){const p=list[a],q=list[b];if(Math.abs(p.x-q.x)<(p.w+q.w)/2&&Math.abs(p.y-q.y)<(p.h+q.h)/2)clashes.push(i+': '+p.label+' / '+q.label);}});
+  assert(!clashes.length,'story labels do not overlap'+(clashes.length?': '+clashes.join(', '):''));
+}
+{
+  assert(!/[٠-٩]/.test(Object.values(civilizations).map(c=>c.perk).join('')+Object.values(upgrades).map(u=>u.description).join('')),'numbers use one set of digits');
 }

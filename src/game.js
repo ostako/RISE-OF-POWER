@@ -22,6 +22,15 @@ const art={
 };
 // Story resources with their own picture in assets/Rise-of-Power-Art/resources.
 const storyResources=['grain','seed','stone','clay','water','oil'];
+// Ages and portraits follow the chosen civilization: the first age is the shared village,
+// later ages show that civilization's own pictures.
+const ageKinds=['architecture','resource','craft','architecture','authority','architecture'];
+function civEraIndex(civ){const i=eraArt.indexOf(civ);return i>0?i:0;}
+function ageIcon(age,civ){
+  const c=civEraIndex(civ);
+  return c&&age>0?art.icon(c,ageKinds[clampEra(age)]):art.icon(age,'architecture');
+}
+function portraitEra(age,civ){const c=civEraIndex(civ);return c&&age>0?c:age;}
 function clampEra(era){return Math.max(0,Math.min(eraArt.length-1,Math.floor(Number(era)||0)));}
 function cssUrl(path){return "url('"+path+"')";}
 function artStyle(path){return 'background-image:'+cssUrl(path);}
@@ -87,11 +96,11 @@ const ages=[
   {name:'عصر الطرق',description:'يسرّع بناء المنشآت',cost:{food:95,iron:60,gold:65},time:16}
 ];
 const civilizations={
-  egypt:{name:'مصر',perk:'المزرعة بتنتج ٢ أكل زيادة في كل دفعة.',farm:2,paint:'#4b8297'},
-  assyria:{name:'آشور',perk:'برج المراقبة بيعمل ٢ ضرر زيادة.',tower:2,paint:'#ad8752'},
-  babylon:{name:'بابل',perk:'بيع الموارد في السوق بيديك ٢ دهب زيادة.',trade:2,paint:'#526bb7'},
+  egypt:{name:'مصر',perk:'المزرعة بتنتج 2 أكل زيادة في كل دفعة.',farm:2,paint:'#4b8297'},
+  assyria:{name:'آشور',perk:'برج المراقبة بيعمل 2 ضرر زيادة.',tower:2,paint:'#ad8752'},
+  babylon:{name:'بابل',perk:'بيع الموارد في السوق بيديك 2 دهب زيادة.',trade:2,paint:'#526bb7'},
   greece:{name:'الإغريق',perk:'الكشّاف بيكشف مساحة أوسع.',vision:28,paint:'#547d9b'},
-  rome:{name:'روما',perk:'عمالك بيكمّلوا البناء أسرع بـ١٢٪.',construction:.12,paint:'#a25f45'}
+  rome:{name:'روما',perk:'عمالك بيكمّلوا البناء أسرع بـ12٪.',construction:.12,paint:'#a25f45'}
 };
 let chosenCivilization='egypt',activeCivilization=null;
 try{
@@ -108,27 +117,29 @@ function chooseCivilization(key){
   chosenCivilization=key;
   for(const id of Object.keys(civilizations)) $('civilization-'+id).setAttribute('aria-pressed',String(id===key));
   $('chronicle-info').textContent=civilizations[key].name+' · '+civilizations[key].perk;
+  renderAges(key);
+  $('battle-civ').textContent='هتلعب بحضارة '+civilizations[key].name+': '+civilizations[key].perk+' تقدر تغيّرها من «سِجل الحضارات».';
 }
 $('civilizations').innerHTML=Object.entries(civilizations).map(([key,info])=>
   '<button type="button" class="civilization" id="civilization-'+key+'" aria-pressed="false"><span class="civilization-art" data-civ="'+key+'" aria-hidden="true"></span><span class="civilization-text"><b>'+info.name+'</b><small>'+info.perk+'</small></span></button>'
 ).join('');
-$('chronicle-ages').innerHTML=ages.map((age,i)=>'<li><span class="age-art" aria-hidden="true" style="'+artStyle(art.icon(i,'architecture'))+'"></span>'+age.name+'</li>').join('');
+const renderAges=civ=>$('chronicle-ages').innerHTML=ages.map((age,i)=>'<li><span class="age-art" aria-hidden="true" style="'+artStyle(ageIcon(i,civ))+'"></span>'+age.name+'</li>').join('');
 for(const key of Object.keys(civilizations)) $('civilization-'+key).onclick=()=>chooseCivilization(key);
 chooseCivilization(chosenCivilization);
 const upgrades={
-  storage:{name:'مخازن القوافل',description:'زيادة حمولة العمال من ١٨ إلى ٢٤',age:0,cost:{wood:35,gold:20},time:10},
+  storage:{name:'مخازن القوافل',description:'زيادة حمولة العمال من 18 إلى 24',age:0,cost:{wood:35,gold:20},time:10},
   armor:{name:'دروع الصفوف',description:'جنودك بيتلقّوا نقطتين ضرر أقل لكل ضربة',age:1,cost:{iron:30,gold:25},time:12},
-  weapons:{name:'سلاح مسنون',description:'جنودك بيضربوا الوحدات ٣ ضرر زيادة',age:2,cost:{iron:55,gold:35},time:14},
-  roads:{name:'طرق ممهّدة',description:'كل وحداتك بتتحرك أسرع بـ١٢٪',age:3,cost:{wood:70,gold:45},time:14},
+  weapons:{name:'سلاح مسنون',description:'جنودك بيضربوا الوحدات 3 ضرر زيادة',age:2,cost:{iron:55,gold:35},time:14},
+  roads:{name:'طرق ممهّدة',description:'كل وحداتك بتتحرك أسرع بـ12٪',age:3,cost:{wood:70,gold:45},time:14},
   walls:{name:'أسوار المدن',description:'الحصن والأبراج والمدن بتاخد ضرر أقل بالربع',age:4,cost:{wood:90,iron:50},time:16},
-  legions:{name:'فيالق مدرّبة',description:'جنودك صحتهم أعلى بـ٢٠٪، الموجودين والجداد',age:5,cost:{food:90,iron:60,gold:60},time:18}
+  legions:{name:'فيالق مدرّبة',description:'جنودك صحتهم أعلى بـ20٪، الموجودين والجداد',age:5,cost:{food:90,iron:60,gold:60},time:18}
 };
 // Decrees: instant orders with a cooldown, unlocked by era.
 const decrees={
-  tax:{name:'ضريبة الحصاد',description:'٦٠ دهب فورًا مقابل ٤٠ أكل',age:1,cost:{food:40},cooldown:60},
+  tax:{name:'ضريبة الحصاد',description:'60 دهب فورًا مقابل 40 أكل',age:1,cost:{food:40},cooldown:60},
   fortify:{name:'تحصين عاجل',description:'كل مبانيك بتسترد ربع صحتها',age:2,cost:{wood:60,iron:30},cooldown:75},
   levy:{name:'نفير عام',description:'محاربين اتنين بيطلعوا من الحصن فورًا',age:3,cost:{food:90,gold:40},cooldown:90},
-  truce:{name:'رسل الهدنة',description:'الهجوم الجاي بيتأخر ٤٥ ثانية',age:4,cost:{gold:70},cooldown:120}
+  truce:{name:'رسل الهدنة',description:'الهجوم الجاي بيتأخر 45 ثانية',age:4,cost:{gold:70},cooldown:120}
 };
 const frontier={left:706,right:827,top:251,bottom:477};
 const townRadius=157,townSpacing=155,capitalPopulation=28,townPopulation=12;
@@ -634,7 +645,7 @@ const scenario=[
     title:'سيطر على المعبر',
     hint:'اختار الجيش واضغط G، وبعدين دوس جوّه دايرة المعبر. سيب جنودك هناك لحد ما الراية تتغيّر.',
     goal:()=>game.scenario.capturedBridge,
-    detail:()=> 'طرد قوات الخصم وتثبيت رايتك على المعبر لمدة ٦ ثواني.'
+    detail:()=> 'طرد قوات الخصم وتثبيت رايتك على المعبر لمدة 6 ثواني.'
   },
   {
     title:'جهّز المقلاع',
@@ -669,7 +680,7 @@ const escortScenario=[
     title:'وصّل عربات المؤن',
     hint:'خلّي جنودك قريبين من العربات. هتتحرّك مع الحراسة وهتقف لو عدو قرّب منها.',
     goal:()=>game.escort.delivered>=2,
-    detail:()=> 'وصل '+game.escort.delivered+' / ٢ · اتدمّر '+game.escort.lost+' / ٣'
+    detail:()=> 'وصل '+game.escort.delivered+' / 2 · اتدمّر '+game.escort.lost+' / 3'
   }
 ];
 const campaign=[
@@ -688,7 +699,16 @@ function spawn(kind,team,x,y){
   game.units.push(unit);
   return unit;
 }
+// The menu first opens over an empty stage: no match yet, nothing to return to.
+let booted=false,matchStarted=false;
+function openMenu(){
+  const fresh=!matchStarted;
+  $('chronicle').classList.toggle('fresh',fresh);
+  $('continue-current').hidden=fresh||Boolean(game.result);
+  if(!$('chronicle').open) $('chronicle').showModal();
+}
 function reset(chapter=0){
+  if(booted) matchStarted=true;
   const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
   game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:Infinity,message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
@@ -2178,7 +2198,7 @@ function paintPortrait(obj,icon){
   const roles={farmer:'farmer',carpenter:'artisan',smith:'artisan',hunter:'courier',scout:'courier',guard:'warrior',leader:'leader'};
   const role=obj?.kind==='worker'?obj.profession:obj?.kind;
   if(Object.hasOwn(roles,role)){
-    frame.innerHTML='<span class="atlas-portrait" style="'+artStyle(art.portrait(game.age,roles[role]))+'"></span>';
+    frame.innerHTML='<span class="atlas-portrait" style="'+artStyle(art.portrait(portraitEra(game.age,game.civilization),roles[role]))+'"></span>';
     return;
   }
   if(!obj?.unit){
@@ -2602,7 +2622,7 @@ function matchTime(){
 }
 function updateResearchUI(){
   $('age-name').textContent=ages[game.age].name;
-  $('current-age-art').setAttribute('style',artStyle(art.icon(game.age,'architecture')));
+  $('current-age-art').setAttribute('style',artStyle(ageIcon(game.age,game.civilization)));
   const faction=civilizations[game.civilization];
   $('faction-label').hidden=!faction;
   $('faction-label').textContent=faction?'حضارة '+faction.name:'';
@@ -2679,7 +2699,7 @@ function updateUI(){
     $('chapter-progress').value=game.free.config.win==='trade'?game.free.playerTrade:0;
   }
   const bridge=game.bridge;
-  $('bridge-status').textContent=bridge.contested?'المعبر متنازع عليه':bridge.challenger===0?'الراية الزرقا بتسيطر على المعبر…':bridge.challenger===1?'الراية الحمرا بتسيطر على المعبر…':bridge.owner===0?'المعبر للراية الزرقا · +١٢ دهب':bridge.owner===1?'المعبر للراية الحمرا':'المعبر محايد';
+  $('bridge-status').textContent=bridge.contested?'المعبر متنازع عليه':bridge.challenger===0?'الراية الزرقا بتسيطر على المعبر…':bridge.challenger===1?'الراية الحمرا بتسيطر على المعبر…':bridge.owner===0?'المعبر للراية الزرقا · +12 دهب':bridge.owner===1?'المعبر للراية الحمرا':'المعبر محايد';
   $('bridge-progress').hidden=bridge.challenger===null||Boolean(game.terrain);
   $('bridge-status').hidden=Boolean(game.terrain);
   $('bridge-progress').value=bridge.progress;
@@ -2793,7 +2813,7 @@ $('campaign-chapter').onchange=()=>{
   else $('campaign-chapter').value=String(game.chapter);
 };
 $('help').onclick=()=>$('guide').showModal();
-$('open-chronicle').onclick=()=>$('chronicle').showModal();
+$('open-chronicle').onclick=openMenu;
 $('start-chronicle').onclick=()=>{
   freeOptions=null;
   activeCivilization=chosenCivilization;
@@ -2924,7 +2944,7 @@ function resize(){
 const historicalData=(()=>{
   const resources={food:'الغذاء',wood:'الأخشاب',grain:'الحبوب',seed:'البذور',stone:'الحجر',clay:'الطين',oil:'الزيت',gold:'الذهب',water:'المياه'};
   const chapters=[
-    {title:'البذرة الأولى',date:'الهلال الخصيب · نحو ٧٠٠٠ ق.م',theme:'seed',color:'#8b8d58',earth:'#b28956',water:false,
+    {title:'البذرة الأولى',date:'الهلال الخصيب · نحو 7000 ق.م',theme:'seed',color:'#8b8d58',earth:'#b28956',water:false,
       intro:'من الحبوب اللي في إيدك، جزء هيأكّل القرية النهارده، وجزء ممكن يزرع لها سنة جاية.',
       stock:{grain:12,food:27,wood:12,seed:0},depot:'مأوى القرية',build:{kind:'granary',name:'مخزن حبوب',cost:{wood:14},time:9},
       sites:[['grain',340,231,'حبوب برّية'],['wood',490,144,'قصب وأخشاب'],['food',273,438,'غذاء بري للإنقاذ']],
@@ -2952,7 +2972,7 @@ const historicalData=(()=>{
     {title:'الماء إلى روما',date:'روما · العصر الإمبراطوري المبكر',theme:'rome',color:'#8a9b70',earth:'#b5a18a',water:false,
       intro:'المسّاح بيرسم خط المياه. الطريق المباشر محتاج أقواس أغلى، والطريق الملتف بياخد وقت وعمال أكتر.',
       stock:{food:33,wood:25,stone:15,water:0},depot:'منتدى المدينة',build:{kind:'aqueduct',name:'قسم قناة مياه',cost:{stone:12,wood:6},time:10,max:2},
-      sites:[['stone',423,136,'محجر الأقواس'],['wood',314,398,'أخشاب السقالات'],['food',260,405,'سوق الحيين']],
+      sites:[['stone',423,136,'محجر الأقواس'],['wood',314,398,'أخشاب السقالات'],['food',190,440,'سوق الحيين']],
       landmark:[746,310,'أحياء روما']}
   ];
   return {resources,chapters};
@@ -3044,7 +3064,7 @@ const historyMode=(()=>{
     if(h) save();
     screen.hidden=true;document.body.classList.remove('historical');
     updateTimeline();
-    if(!$('chronicle').open) $('chronicle').showModal();
+    openMenu();
     resize();
   }
   function showIntro(){
@@ -3144,14 +3164,14 @@ const historyMode=(()=>{
     }else if(v.phase==='graze'){
       title='بعد عشرين سنة · القطيع عند حقل الجار';
       detail=v.apprentice+' اتعلّم '+v.skill+'. اختار بين ممر حوالين الحقل وحصّة للراعي المشترك.';
-      options=[['path','جهّز ممر رعي · '+corridorWood+' خشب'],['share','اتفق مع راعٍ مشترك · ٣ غذاء']];
+      options=[['path','جهّز ممر رعي · '+corridorWood+' خشب'],['share','اتفق مع راعٍ مشترك · 3 غذاء']];
     }else if(v.phase==='trade'){
       title='يوم السوق · أول تبادل';
       detail='أهل المرعى وصلوا بالصوف. المكيال المتفق عليه حصتين من الحبوب أو ثلاث حصص غذاء مقابل جزة صوف. أمين المخزن يسجّل اللي خرج واللي دخل.';
       options=[['grain','سلّم مكيال حبوب'],['meal','سلّم ثلاث حصص غذاء']];
     }else if(v.phase==='water'){
       title='مجلس القرى الثلاث · موسم شحيح';
-      detail='كل قرية محتاجة حصتين. المتاح ست حصص. فتح البوابة من فوق يدي العليا ٣ والمرعى ٢ والمصب ١. الدور المتساوي يدي كل قرية حصتين.';
+      detail='كل قرية محتاجة حصتين. المتاح ست حصص. فتح البوابة من فوق يدي العليا 3 والمرعى 2 والمصب 1. الدور المتساوي يدي كل قرية حصتين.';
       options=[['turns','قسّم أدوار البوابة بالتساوي'],['upstream','افتح من أعلى الوادي']];
     }else{
       title='أهل المصب مستنيين الميه';
@@ -3190,7 +3210,7 @@ const historyMode=(()=>{
       };
     });
     if(costs.length && costs.every(([k,n])=>counter(k)<n)){
-      const recovery=document.createElement('button');recovery.id='valley-forage';recovery.textContent='اجمع ٣ غذاء بري في يوم إضافي';frame.appendChild(recovery);
+      const recovery=document.createElement('button');recovery.id='valley-forage';recovery.textContent='اجمع 3 غذاء بري في يوم إضافي';frame.appendChild(recovery);
       recovery.onclick=()=>{if(v.phase!==phase||!costs.every(([k,n])=>counter(k)<n))return;
         h.stock.food+=3;h.time+=9;frame.setAttribute('data-key','');save();update();};
     }
@@ -3368,8 +3388,8 @@ const historyMode=(()=>{
       h.flags.choice=value;
       if(h.chapter===2) alert(value==='fast'?'الرسول هياخد الطريق المكشوف. زوّده بمؤن للحماية.':'الرسول هيمر بالمحطتين المحميتين.');
       if(h.chapter===3) alert(value==='pact'?'اتفق مع الحيين على توزيع المياه مقابل ثمار.':'ابنِ بوابة ري ووسّع التصريف.');
-      if(h.chapter===4) alert(value==='gold'?'اتفاق الميناء محتاج ٨ ذهب و٨ زيت للرحلة.':'الاتفاق بالمقايضة محتاج ١٤ زيت للرحلة.');
-      if(h.chapter===5) alert(value==='direct'?'الطريق المباشر يحتاج ٦ حجر زيادة عند فتح المياه.':'الطريق الملتف يحتاج ٨ أخشاب ووقت أطول.');
+      if(h.chapter===4) alert(value==='gold'?'اتفاق الميناء محتاج 8 ذهب و8 زيت للرحلة.':'الاتفاق بالمقايضة محتاج 14 زيت للرحلة.');
+      if(h.chapter===5) alert(value==='direct'?'الطريق المباشر يحتاج 6 حجر زيادة عند فتح المياه.':'الطريق الملتف يحتاج 8 أخشاب ووقت أطول.');
       if(h.chapter===1) alert(value==='light'?'هنشحن حجر في رحلتين بحمولة أخف.':'شحنة واحدة تقيلة هتوفر وقت التحميل وتستهلك غذاء أكتر.');
     }
     $('hist-choice').hidden=true;save();update();
@@ -3411,7 +3431,7 @@ const historyMode=(()=>{
         finish(true,report.join(' ')+' '+(h.night?.phase==='done'?'تجهيز التربة أول ليلة أضاف '+h.night.harvestBonus+' غذاء للمحصود. ':'')+(f.initialSeed?'بدأ الموسم بـ'+f.initialSeed+' بذور.':'أنقذت الموسم بحبوب البرّية.')+' الوادي جاهز لاستقبال جيل جديد.');
       }else if(!f.harvestAt&&f.choice&&completed('granary').length){
         if(!counter('seed')&&f.choice==='rescue'&&counter('grain')>=6){h.stock.grain-=6;h.stock.seed=6;}
-        if(!counter('seed')){alert('محتاج ٦ حبوب برّية عشان تعوّض البذور.');return;}
+        if(!counter('seed')){alert('محتاج 6 حبوب برّية عشان تعوّض البذور.');return;}
         f.planted=counter('seed');h.stock.seed=0;f.harvestAt=h.time+22;alert('الحقل اتزرع. استنّى موسم الحصاد.');save();
       }
     }else if(h.chapter===1 && f.choice&&completed('pier').length&&!h.journey){
@@ -3447,11 +3467,11 @@ const historyMode=(()=>{
       const building=h.buildings.find(b=>b.kind==='granary'&&b.progress<1);
       if(building)return ['جارٍ بناء المخزن · '+Math.floor(building.progress*100)+'٪','اضغط للانتقال إلى موقع البناء.',building,3];
       if(!completed('granary').length)return ['ابنِ مخزن حبوب','اضغط هنا ثم اختار أرض فاضية قريبة من الحقل.',home,3];
-      if(!f.harvestAt)return ['ازرع حقل القرية',f.choice==='rescue'?'اجمع ٦ حبوب جديدة عشان تعوّض البذور.':'اضغط «ازرع الحقل».',{x:p.landmark[0],y:p.landmark[1]},4];
+      if(!f.harvestAt)return ['ازرع حقل القرية',f.choice==='rescue'?'اجمع 6 حبوب جديدة عشان تعوّض البذور.':'اضغط «ازرع الحقل».',{x:p.landmark[0],y:p.landmark[1]},4];
       return [h.time>=f.harvestAt?'احصد الحقل':'استنّى الحصاد',h.time>=f.harvestAt?'اضغط «احصد» عشان تدخل المحصول للمخزن.':'باقي '+Math.ceil(f.harvestAt-h.time)+' ث',{x:p.landmark[0],y:p.landmark[1]},5];
     }
     if(!f.choice)return ['اختار خطة الفصل','اختيارك بيغيّر التكلفة ووقت التنفيذ.',home,0];
-    if(h.chapter===3&&f.choice==='pact')return ['وزّع المياه على الحيّين',f.irrigated?'استمرار الري '+Math.floor(f.waterHeld)+' / 18 ث':'نفّذ اتفاق التوزيع مقابل ١٢ غذاء.',{x:p.landmark[0],y:p.landmark[1]},2];
+    if(h.chapter===3&&f.choice==='pact')return ['وزّع المياه على الحيّين',f.irrigated?'استمرار الري '+Math.floor(f.waterHeld)+' / 18 ث':'نفّذ اتفاق التوزيع مقابل 12 غذاء.',{x:p.landmark[0],y:p.landmark[1]},2];
     if(completed(p.build.kind).length<(p.build.max||1))return ['أنهِ '+p.build.name,'مكتمل '+completed(p.build.kind).length+' / '+(p.build.max||1),home,1];
     if(h.journey)return ['تابع '+h.journey.label,'حمولة '+h.journey.cargo+' · الوصول بعد '+Math.ceil(h.journey.duration-h.journey.elapsed)+' ث',h.journey,3];
     if(h.chapter===1)return ['انقل الحجر للمشروع','وصل '+(f.stone||0)+' / 12 حجر · المحجر على ضفتك.',sites()[1],2];
@@ -3479,7 +3499,7 @@ const historyMode=(()=>{
       if(h.chapter===3&&f.waterHeld>=18){finish(true,'المياه فضلت واصلة للحيّين، وبساتين التمر كملت حصادها عبر '+(f.choice==='pact'?'اتفاق التوزيع.':'القناة الجديدة.'));return;}
       if(h.chapter===5&&f.waterHeld>=(f.choice==='direct'?17:27)){finish(true,'المسّاح سلّم قناة شغّالة. وصلت المياه للحيّين عبر '+(f.choice==='direct'?'المسار القصير بالأقواس.':'المسار الأطول اللي وفّر الحجر.'));return;}
     }
-    if(h.chapter===1&&(f.stone||0)>=12&&counter('food')>0){finish(true,'وصل ١٢ حجر للمشروع قبل نهاية الموسم. فضِل عند الضفة '+counter('food')+' غذاء.');return;}
+    if(h.chapter===1&&(f.stone||0)>=12&&counter('food')>0){finish(true,'وصل 12 حجر للمشروع قبل نهاية الموسم. فضِل عند الضفة '+counter('food')+' غذاء.');return;}
     if(h.chapter===2&&f.messageArrived){finish(true,'الرسالة وصلت للمدينة التابعة '+(f.choice==='fast'?'في وقت أقصر بتكلفة مؤن أكبر.':'عبر الطريق المحمي بالمحطتين.'));return;}
     if(h.chapter===4&&f.marketArrived){finish(true,'شحنة الحبوب رجعت للميناء. التجارة تمت '+(f.choice==='gold'?'باتفاق ميناء مدفوع بالذهب.':'بمقايضة الزيت بالحبوب.'));return;}
     const objective=objectives();transition(objective[3]);
@@ -3487,11 +3507,11 @@ const historyMode=(()=>{
   }
   const branching=[
     [],
-    [['light','رحلتين خفاف · مؤن أقل'],['heavy','شحنة تقيلة · ٨ غذاء']],
-    [['fast','طريق مكشوف · ١٠ غذاء'],['safe','طريق محمي · أبطأ']],
-    [['canal','افتح قناة إضافية'],['pact','اتفاق توزيع · ١٢ غذاء']],
+    [['light','رحلتين خفاف · مؤن أقل'],['heavy','شحنة تقيلة · 8 غذاء']],
+    [['fast','طريق مكشوف · 10 غذاء'],['safe','طريق محمي · أبطأ']],
+    [['canal','افتح قناة إضافية'],['pact','اتفاق توزيع · 12 غذاء']],
     [['gold','اتفاق الميناء · ذهب وزيت'],['barter','مقايضة بالزيت']],
-    [['direct','مسار مباشر · ٦ حجر إضافي'],['long','مسار ملتف · ٨ خشب إضافي']]
+    [['direct','مسار مباشر · 6 حجر إضافي'],['long','مسار ملتف · 8 خشب إضافي']]
   ];
   function update(){
     if(!h)return;
@@ -3899,12 +3919,12 @@ const gameAudio=(()=>{
   }
   return {init,levels,play};
 })();
-const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب ٧٢ ذهب من البيع في السوق',project:'كمّل المشروع الحضاري قبل الخصم'};
+const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب 72 ذهب من البيع في السوق',project:'كمّل المشروع الحضاري قبل الخصم'};
 // interval: economy/trade step. think: military decisions. ratio: attack only when the wave is this much stronger than the defence.
 const difficulty={
-  easy:{interval:24,raid:3,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3},
-  normal:{interval:17,raid:5,think:3,workers:7,army:12,rich:6,ratio:1.3,guard:2,firstWave:120,minWave:4},
-  hard:{interval:12,raid:7,think:2,workers:9,army:16,rich:10,ratio:1.05,guard:2,firstWave:85,minWave:4}
+  easy:{interval:24,raid:3,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3,bridgeAt:360},
+  normal:{interval:17,raid:5,think:3,workers:7,army:12,rich:6,ratio:1.3,guard:2,firstWave:120,minWave:4,bridgeAt:180},
+  hard:{interval:12,raid:7,think:2,workers:9,army:16,rich:10,ratio:1.05,guard:2,firstWave:85,minWave:4,bridgeAt:0}
 };
 // Each enemy civilization plays its own way. target weights: keep, building, economy (workers).
 const aiStyles={
@@ -3917,6 +3937,8 @@ const aiStyles={
 const enemyHome={x:1040,y:470},enemyTowerSite={x:948,y:452};
 let freeOptions=null;
 const freeSaveKey='rise-of-power-free-v1';
+// Everything the game keeps in the browser, cleared by «امسح تقدّمي».
+const progressKeys=['rise-of-power-history-v1','rise-of-power-chapters-v1',freeSaveKey,'rise-of-powers-campaign','rise-of-powers-civilization'];
 const encodeGame=value=>{
   const seen=new Map(),records=[];
   function encode(obj){
@@ -3958,7 +3980,7 @@ function loadFree(){
   let record;
   try{record=decodeGame(JSON.parse(localStorage.getItem(freeSaveKey)));}catch{}
   if(!record?.free||!record.units?.length||!record.visibility){$('free-menu-status').textContent='مفيش مواجهة محفوظة قابلة للتحميل.';return false;}
-  freeOptions={...record.free.config};game=record;game.paused=false;
+  freeOptions={...record.free.config};game=record;game.paused=false;matchStarted=true;
   applyBattleMap(freeOptions.map);
   reconnectResourceSites(game);
   selection=[];modeResetAfterLoad();
@@ -3978,12 +4000,18 @@ function configureMenu(){
     paintedMaps.map(m=>'<option value="m'+m.id+'">'+m.title+'</option>').join('');
   $('free-player').value=chosenCivilization;$('free-enemy').value='assyria';
   function panel(name){
-    for(const key of ['timeline','free','settings','civilization'])$(key+'-pane').hidden=key!==name;
+    for(const key of ['timeline','battle','free','settings','civilization'])$(key+'-pane').hidden=key!==name;
   }
   const rule=()=>{$('free-rule').textContent=freeRuleNames[$('free-win').value];};$('free-win').onchange=rule;rule();
   $('menu-story').onclick=()=>{if(historyMode.open(0,false,true)) gameAudio.init();};
   $('menu-continue').onclick=()=>{gameAudio.init();historyMode.open(0,true);};
   $('menu-free').onclick=()=>{panel('free');rule();};
+  $('menu-battle').onclick=()=>panel('battle');
+  $('reset-progress').onclick=()=>{
+    if(!window.confirm('هتمسح الحكاية والفصول المفتوحة والمباراة المحفوظة والحضارة المختارة. متأكد؟')) return;
+    for(const key of progressKeys) try{localStorage.removeItem(key);}catch{}
+    window.location?.reload?.();
+  };
   $('menu-record').onclick=()=>{
     panel('civilization');
     $('registry-note').textContent='في الحكاية: مخزن الحبوب يحفظ البذور، المرسى ينقل الحجر، ومحطات الرسل بتؤمّن الطريق. في المواجهة الحرة اختار أي حضارة عشان تقرأ ميزتها.';
@@ -4083,7 +4111,7 @@ function aiBridge(workers){
     }
     return;
   }
-  if(reachable(hall,keep)) return;
+  if(reachable(hall,keep)||game.time<(difficulty[f.config.level].bridgeAt||0)) return;
   const plan=planBridgeBetween(hall,keep);
   if(!plan) return;
   const cost=bridgeCost(plan);
@@ -4206,7 +4234,12 @@ $('show-counts').onclick=()=>document.body.classList.toggle('show-counts');
 new ResizeObserver(resize).observe(map);
 
 reset();resize();
-if(typeof HTMLDialogElement!=='undefined'){historyMode.updateTimeline();$('chronicle').showModal();}
+booted=true;
+$('chronicle').addEventListener('cancel',event=>{if(!matchStarted) event.preventDefault();});
+if(typeof HTMLDialogElement!=='undefined'){
+  historyMode.updateTimeline();openMenu();
+  if(window.matchMedia?.('(max-width: 899px), (max-height: 519px)')?.matches) $('small-screen').showModal();
+}
 let last=performance.now(),lastUI=0;
 function frame(now){
   if(historyMode.render(now)){last=now;requestAnimationFrame(frame);return;}
