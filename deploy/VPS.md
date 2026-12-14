@@ -31,3 +31,13 @@
     }
 
 يتحوّل current إلى إصدار كامل عند كل نشر. للتحقق، افتح رابط الموقع واضغط «ابدأ الحكاية» وتأكد من تحميل src/game.js وsrc/game.css بنجاح.
+
+## التحديث اليومي التلقائي
+
+`deploy/auto-update.sh` بيسحب آخر نسخة من main، وبيتأكد إن كل فحوصات GitHub عدّت عليها، وبعدها ينشرها ويسيب آخر 5 نسخ بس. لو الفحوصات مانجحتش، مش بينشر حاجة، وبيسجّل السبب. بيتسطّب مرة واحدة من كونسول هوستنجر، كـroot:
+
+    (crontab -u risegame -l 2>/dev/null | grep -v auto-update.sh; echo '0 2 * * * sh /home/risegame/source/deploy/auto-update.sh >> /home/risegame/auto-update.log 2>&1') | crontab -u risegame -
+
+الساعة 02:00 UTC هي 4 الفجر بتوقيت القاهرة في الشتا. ولو عايز تعرف آخر نتيجة:
+
+    tail -5 /home/risegame/auto-update.log

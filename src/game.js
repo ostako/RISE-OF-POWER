@@ -3244,25 +3244,119 @@ const historyMode=(()=>{
     if(data().water==='canals')return point.y>=201&&point.y<=220&&point.x>459;
     return false;
   }
+  // Story paths: a coarse grid walls off water (except the Nile bridge) and finished buildings.
+  // Units follow A* routes, so a row of buildings can no longer trap a worker in a detour loop.
+  const CELL=10,GW=Math.ceil(W/CELL),GH=Math.ceil(H/CELL),BLOCK=24;
+  let navKey='',navGrid=null;
+  const routes=new WeakMap();
+  const cellOf=p=>Math.max(0,Math.min(GH-1,Math.floor(p.y/CELL)))*GW+Math.max(0,Math.min(GW-1,Math.floor(p.x/CELL)));
+  const centerOf=i=>({x:(i%GW)*CELL+CELL/2,y:Math.floor(i/GW)*CELL+CELL/2});
+  function crossing(p){return data().water==='nile'&&Math.abs(p.y-bridge.y)<=10;}
+  function blockers(extra){return h.buildings.filter(b=>b.progress>=1).concat(extra?[extra]:[]);}
+  function buildGrid(list){
+    const grid=new Uint8Array(GW*GH);
+    for(let i=0;i<grid.length;i++){
+      const p=centerOf(i);
+      if(onWater(p)&&!crossing(p)){grid[i]=1;continue;}
+      if(list.some(b=>distance(b,p)<BLOCK))grid[i]=2;
+    }
+    return grid;
+  }
+  function nav(){
+    const key=h.chapter+'|'+blockers().map(b=>b.id).join(',');
+    if(key!==navKey){navKey=key;navGrid=buildGrid(blockers());}
+    return navGrid;
+  }
+  // Cells a unit may enter: open ground, plus the footprint of the building it is heading to.
+  function passable(grid,i,goal){
+    if(!grid[i])return true;
+    return grid[i]===2&&goal&&distance(centerOf(i),goal)<BLOCK+CELL;
+  }
+  function nearestOpen(grid,from){
+    const seen=new Uint8Array(grid.length),queue=[from];seen[from]=1;
+    for(let k=0;k<queue.length;k++){
+      const i=queue[k];if(!grid[i])return i;
+      for(const n of [i-1,i+1,i-GW,i+GW]) if(n>=0&&n<grid.length&&!seen[n]&&Math.abs(n%GW-i%GW)<=1){seen[n]=1;queue.push(n);}
+    }
+    return from;
+  }
+  function findRoute(grid,from,to,goal){
+    let start=cellOf(from);if(!passable(grid,start,goal))start=nearestOpen(grid,start);
+    const end=cellOf(to);if(!passable(grid,end,goal))return null;
+    const cost=new Float32Array(grid.length).fill(Infinity),prev=new Int32Array(grid.length).fill(-1),done=new Uint8Array(grid.length);
+    const ex=end%GW,ey=Math.floor(end/GW),guess=i=>{const dx=Math.abs(i%GW-ex),dy=Math.abs((i/GW|0)-ey);return dx+dy-.586*Math.min(dx,dy);};
+    // Binary heap of [priority, cell]: a full search of the grid stays under a millisecond.
+    const heap=[];
+    const push=(f,i)=>{heap.push([f,i]);let k=heap.length-1;while(k){const up=(k-1)>>1;if(heap[up][0]<=heap[k][0])break;[heap[up],heap[k]]=[heap[k],heap[up]];k=up;}};
+    const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let k=0;for(;;){const l=2*k+1,r=l+1;let m=k;
+      if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===k)break;[heap[m],heap[k]]=[heap[k],heap[m]];k=m;}}return top[1];};
+    cost[start]=0;push(guess(start),start);
+    while(heap.length){
+      const i=pop();
+      if(i===end)break;
+      if(done[i])continue;done[i]=1;
+      const x=i%GW,y=Math.floor(i/GW);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy)continue;
+        const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=GW||ny>=GH)continue;
+        const n=ny*GW+nx;if(done[n]||!passable(grid,n,goal))continue;
+        if(dx&&dy&&(!passable(grid,y*GW+nx,goal)||!passable(grid,ny*GW+x,goal)))continue;
+        const c=cost[i]+(dx&&dy?1.414:1);
+        if(c<cost[n]){cost[n]=c;prev[n]=i;push(c+guess(n),n);}
+      }
+    }
+    if(start!==end&&prev[end]<0)return null;
+    const cells=[];for(let i=end;i>=0&&i!==start;i=prev[i])cells.push(i);
+    cells.reverse();
+    return cells;
+  }
+  function clearPath(grid,a,b,goal){
+    const steps=Math.ceil(distance(a,b)/4);
+    for(let k=1;k<=steps;k++){const i=cellOf({x:a.x+(b.x-a.x)*k/steps,y:a.y+(b.y-a.y)*k/steps});if(!passable(grid,i,goal))return false;}
+    return true;
+  }
+  function plan(grid,from,to,goal){
+    const cells=findRoute(grid,from,to,goal);
+    if(!cells)return null;
+    const points=cells.map(centerOf);points[points.length-1]={x:to.x,y:to.y};
+    // Keep only the corners: from each anchor jump to the farthest point still in plain sight.
+    const smooth=[];let anchor=from,k=0;
+    while(k<points.length){
+      let far=k;
+      for(let j=Math.min(points.length-1,k+24);j>k;j--) if(clearPath(grid,anchor,points[j],goal)){far=j;break;}
+      smooth.push(points[far]);anchor=points[far];k=far+1;
+    }
+    return smooth;
+  }
   function walkPoint(unit,target){
-    const water=data().water;
-    if(water==='nile'&&(unit.x<585)!==(target.x<585)){
-      if(Math.abs(unit.y-bridge.y)>4)return {x:unit.x,y:bridge.y};
-      if(unit.x>575&&unit.x<692)return {x:target.x>bridge.x?692:575,y:bridge.y};
-    }
-    if(water==='canals'&&target.x>459&&(unit.y<212)!==(target.y<212)){
-      if(unit.x>448)return {x:445,y:unit.y};
-      return {x:445,y:target.y<212?191:230};
-    }
-    const obstacle=h.buildings.find(b=>b.progress>=1&&distance(b,target)>32&&distance(b,unit)<51&&
-      ((b.x-unit.x)*(target.x-unit.x)+(b.y-unit.y)*(target.y-unit.y))>0);
-    if(obstacle){
-      const angle=Math.atan2(target.y-unit.y,target.x-unit.x);
-      const sign=unit.y<=obstacle.y?-1:1;
-      const detour={x:obstacle.x-Math.sin(angle)*42*sign,y:obstacle.y+Math.cos(angle)*42*sign};
-      if(distance(unit,detour)>7&&!onWater(detour))return detour;
-    }
-    return target;
+    const grid=nav();
+    const goal=h.buildings.find(b=>b.progress>=1&&distance(b,target)<BLOCK);
+    const key=navKey+'|'+Math.round(target.x)+','+Math.round(target.y);
+    let route=routes.get(unit);
+    if(!route||route.key!==key){route={key,points:plan(grid,unit,target,goal)||[target]};routes.set(unit,route);}
+    while(route.points.length>1&&distance(unit,route.points[0])<5)route.points.shift();
+    return route.points[0]||target;
+  }
+  // A new building may not cut any resource site off from the forum.
+  let routeCheck={key:'',ok:true};
+  function keepsRoutes(point){
+    nav();
+    const key=navKey+'|'+h.buildings.length+'|'+cellOf(point);
+    if(routeCheck.key===key)return routeCheck.ok;
+    routeCheck={key,ok:checkRoutes(point)};
+    return routeCheck.ok;
+  }
+  function checkRoutes(point){
+    const reach=grid=>{
+      const seen=new Uint8Array(grid.length),start=nearestOpen(grid,cellOf(home)),queue=[start];seen[start]=1;
+      for(let k=0;k<queue.length;k++){const i=queue[k],x=i%GW;
+        for(const n of [i-1,i+1,i-GW,i+GW]) if(n>=0&&n<grid.length&&!seen[n]&&Math.abs(n%GW-x)<=1&&!grid[n]){seen[n]=1;queue.push(n);}}
+      return seen;
+    };
+    const now=nav(),next=buildGrid(blockers({x:point.x,y:point.y}));
+    const before=reach(now),after=reach(next);
+    const targets=[...sites(),...h.buildings.filter(b=>b.progress<1)];
+    return targets.every(t=>!before[nearestOpen(now,cellOf(t))]||after[nearestOpen(next,cellOf(t))]);
   }
   function move(unit,target,dt,r=9){
     if(distance(unit,target)<=r)return true;
@@ -3272,7 +3366,7 @@ const historyMode=(()=>{
   function availableBuild(){return data().build;}
   function canPlace(point){
     return point.x>35&&point.x<W-35&&point.y>48&&point.y<H-28&&!onWater(point)&&
-      distance(point,home)>63&&sites().every(n=>distance(n,point)>46)&&h.buildings.every(b=>distance(b,point)>53)&&
+      distance(point,home)>63&&sites().every(n=>distance(n,point)>46)&&h.buildings.every(b=>distance(b,point)>53)&&keepsRoutes(point)&&
       (h.chapter!==1||point.x>380);
   }
   function buildAt(point){
