@@ -9,6 +9,11 @@ chmod 755 "$release"
 mkdir "$release/src"
 install -m 644 "$repo/index.html" "$release/index.html"
 install -m 644 "$repo/src/game.js" "$repo/src/game.css" "$release/src/"
+# The game reads its artwork from assets/ at runtime.
+mkdir "$release/assets"
+cp -R "$repo/assets/Rise-of-Power-Art" "$release/assets/"
+install -m 644 "$repo/assets/village-buildings.png" "$release/assets/"
+chmod -R u=rwX,go=rX "$release/assets"
 # Rename a unique symlink in the same filesystem for an atomic switch on Linux.
 link="$parent/.current-${release##*/}"
 ln -s "releases/${release##*/}" "$link"
