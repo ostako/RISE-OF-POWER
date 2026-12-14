@@ -40,15 +40,18 @@ const fogWidth=64,fogHeight=35,fogStepX=WIDTH/fogWidth,fogStepY=HEIGHT/fogHeight
 const bridgePoint={x:640,y:CROSSING};
 const captureRadius=104, captureSeconds=6, bridgeIncomeSeconds=12;
 const colors = ['#77c6ee','#f08d74'];
-const labels = {food:'أكل',wood:'خشب',gold:'دهب',iron:'حديد',worker:'عامل',scout:'كشّاف',guard:'محارب',rider:'فارس',chariot:'عربة حربية',hall:'العاصمة',town:'مدينة جديدة',market:'سوق',project:'المشروع الحضاري',barracks:'معسكر مشاة',stable:'إسطبل',wagonWorks:'ورشة عربات',siegeWorks:'ورشة مقاليع',catapult:'مقلاع',convoy:'عربة مؤن',keep:'الحصن',farm:'مزرعة',tower:'برج مراقبة'};
+const labels = {leader:'قائد',food:'أكل',wood:'خشب',gold:'دهب',iron:'حديد',worker:'عامل',scout:'كشّاف',guard:'محارب',rider:'فارس',chariot:'عربة حربية',hall:'العاصمة',town:'مدينة جديدة',market:'سوق',project:'المشروع الحضاري',barracks:'معسكر مشاة',stable:'إسطبل',wagonWorks:'ورشة عربات',siegeWorks:'ورشة مقاليع',catapult:'مقلاع',convoy:'عربة مؤن',keep:'الحصن',farm:'مزرعة',tower:'برج مراقبة'};
 const types = {
   worker:{hp:52,speed:66,damage:5,range:15,time:5,cost:{food:40},producer:'hall'},
   scout:{hp:62,speed:115,damage:5,range:15,time:6,cost:{food:45,gold:15},producer:'barracks'},
   guard:{hp:112,speed:76,damage:17,range:22,time:7,cost:{food:55,iron:25},producer:'barracks'},
   rider:{hp:126,speed:108,damage:20,range:23,interval:.85,time:9,cost:{food:65,gold:35},producer:'stable'},
 chariot:{hp:150,speed:58,damage:23,range:106,interval:1.5,time:12,cost:{wood:75,iron:45},producer:'wagonWorks'},
-  catapult:{hp:110,speed:42,damage:17,buildingDamage:43,range:165,interval:2.45,time:15,cost:{wood:95,iron:35,gold:30},producer:'siegeWorks'}
+  catapult:{hp:110,speed:42,damage:17,buildingDamage:43,range:165,interval:2.45,time:15,cost:{wood:95,iron:35,gold:30},producer:'siegeWorks'},
+  // One per side. Soldiers near a living leader hit harder (leaderAura).
+  leader:{hp:240,speed:74,damage:21,range:24,time:18,cost:{food:120,gold:90},producer:'keep',age:1}
 };
+const leaderAura={radius:135,bonus:.25};
 const trainable=Object.keys(types);
 const convoyStats={hp:125,speed:34,damage:0,range:0};
 const convoyRoute=[{x:526,y:348},{x:729,y:348},{x:834,y:521}];
@@ -105,7 +108,18 @@ for(const key of Object.keys(civilizations)) $('civilization-'+key).onclick=()=>
 chooseCivilization(chosenCivilization);
 const upgrades={
   storage:{name:'مخازن القوافل',description:'زيادة حمولة العمال من ١٨ إلى ٢٤',age:0,cost:{wood:35,gold:20},time:10},
-  armor:{name:'دروع الصفوف',description:'جنودك بيتلقّوا نقطتين ضرر أقل لكل ضربة',age:1,cost:{iron:30,gold:25},time:12}
+  armor:{name:'دروع الصفوف',description:'جنودك بيتلقّوا نقطتين ضرر أقل لكل ضربة',age:1,cost:{iron:30,gold:25},time:12},
+  weapons:{name:'سلاح مسنون',description:'جنودك بيضربوا الوحدات ٣ ضرر زيادة',age:2,cost:{iron:55,gold:35},time:14},
+  roads:{name:'طرق ممهّدة',description:'كل وحداتك بتتحرك أسرع بـ١٢٪',age:3,cost:{wood:70,gold:45},time:14},
+  walls:{name:'أسوار المدن',description:'الحصن والأبراج والمدن بتاخد ضرر أقل بالربع',age:4,cost:{wood:90,iron:50},time:16},
+  legions:{name:'فيالق مدرّبة',description:'جنودك صحتهم أعلى بـ٢٠٪، الموجودين والجداد',age:5,cost:{food:90,iron:60,gold:60},time:18}
+};
+// Decrees: instant orders with a cooldown, unlocked by era.
+const decrees={
+  tax:{name:'ضريبة الحصاد',description:'٦٠ دهب فورًا مقابل ٤٠ أكل',age:1,cost:{food:40},cooldown:60},
+  fortify:{name:'تحصين عاجل',description:'كل مبانيك بتسترد ربع صحتها',age:2,cost:{wood:60,iron:30},cooldown:75},
+  levy:{name:'نفير عام',description:'محاربين اتنين بيطلعوا من الحصن فورًا',age:3,cost:{food:90,gold:40},cooldown:90},
+  truce:{name:'رسل الهدنة',description:'الهجوم الجاي بيتأخر ٤٥ ثانية',age:4,cost:{gold:70},cooldown:120}
 };
 const frontier={left:706,right:827,top:251,bottom:477};
 const townRadius=157,townSpacing=155,capitalPopulation=28,townPopulation=12;
@@ -165,7 +179,8 @@ const iconShapes={
   restart:'<path class="ink" d="M5 6v5h5z"/><path d="M5 10a7.5 7.5 0 1 1 1 7M5 5v5h5"/>',
   zoomIn:'<circle class="ink" cx="10" cy="10" r="6"/><path d="m14 14 6 6M7 10h6m-3-3v6"/>',
   zoomOut:'<circle class="ink" cx="10" cy="10" r="6"/><path d="m14 14 6 6M7 10h6"/>',
-  fitView:'<path class="ink" d="M4 5h16v14H4z"/><path d="M7 10V8h3m4 0h3v2m0 4v2h-3m-4 0H7v-2"/>'
+  fitView:'<path class="ink" d="M4 5h16v14H4z"/><path d="M7 10V8h3m4 0h3v2m0 4v2h-3m-4 0H7v-2"/>',
+  leader:'<path class="ink" d="M5 9l3 3 4-6 4 6 3-3-1 8H6z"/><path class="light" d="M6 17h12v3H6z"/>'
 };
 function iconMarkup(name,extra=''){
   return '<svg class="icon '+extra+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconShapes[name]+'</svg>';
@@ -175,6 +190,17 @@ const tallyKinds=['worker','scout','guard','rider','chariot','catapult','farm','
 $('population-icon').innerHTML=iconMarkup('workers');
 const tallyLabels=['عمال','كشّافين','محاربين','فرسان','عربات حربية','مقاليع','مزارع','مدن جديدة'];
 $('tally').innerHTML=tallyKinds.map((kind,i)=>'<span class="tally-item" data-kind="'+kind+'">'+iconMarkup(kind)+'<span><b id="count-'+kind+'">0</b>'+(kind==='farm'?'<small id="farm-pending" hidden></small>':'')+'</span><span class="tally-label">'+tallyLabels[i]+'</span></span>').join('');
+function costMarkup(cost){
+  return cost?'<small aria-hidden="true">'+Object.entries(cost).map(([key,n])=>'<span><span class="cost-icon" style="--resource:'+stockColors[stockKeys.indexOf(key)]+'">'+iconMarkup(key)+'</span>'+n+'</span>').join('')+'</small>':'';
+}
+// Like iconButton, with era artwork instead of a line icon.
+function artButton(id,image,description,cost){
+  const button=$(id);
+  button.classList.add('icon-button');
+  button.setAttribute('aria-label',description);
+  button.title=description;
+  button.innerHTML='<span class="art-icon" aria-hidden="true" style="'+artStyle(image)+'"></span>'+costMarkup(cost);
+}
 function iconButton(id,icon,description,cost){
   const button=$(id);
   button.classList.add('icon-button');
@@ -189,7 +215,7 @@ for(const [id,icon,description] of [
   ['new','restart','مباراة جديدة'],['zoom-in','zoomIn','قرّب الخريطة'],['zoom-out','zoomOut','بعّد الخريطة'],['fit-view','fitView','اعرض الخريطة كاملة'],['replay','restart','العب تاني'],['resume-guide','play','الرجوع للمعركة']
 ]) iconButton(id,icon,description);
 $('pause').innerHTML=iconMarkup('pause','pause-icon')+iconMarkup('play','resume-icon');
-for(const [id,action,key] of [['worker','درّب','Q'],['scout','درّب','K'],['guard','درّب','E'],['rider','درّب','R'],['chariot','درّب','C'],['catapult','درّب','V'],['project','ابنِ',''],['town','أسّس','Y'],['market','ابنِ',''],['barracks','ابنِ',''],['stable','ابنِ',''],['wagonWorks','ابنِ',''],['siegeWorks','ابنِ',''],['farm','ابنِ','F'],['tower','ابنِ','T']]){
+for(const [id,action,key] of [['leader','درّب',''],['worker','درّب','Q'],['scout','درّب','K'],['guard','درّب','E'],['rider','درّب','R'],['chariot','درّب','C'],['catapult','درّب','V'],['project','ابنِ',''],['town','أسّس','Y'],['market','ابنِ',''],['barracks','ابنِ',''],['stable','ابنِ',''],['wagonWorks','ابنِ',''],['siegeWorks','ابنِ',''],['farm','ابنِ','F'],['tower','ابنِ','T']]){
   const {cost}=types[id]||structures[id];
   const price=Object.entries(cost).map(([resource,n])=>n+' '+labels[resource]).join(' + ');
   const facility=types[id] && id!=='worker'?' · '+labels[types[id].producer]:'';
@@ -298,7 +324,8 @@ const camera={zoom:1,x:WIDTH/2,y:HEIGHT/2,width:WIDTH,height:HEIGHT};
 let portraitIcon,patrolStart;
 function spawn(kind,team,x,y){
   const spec=kind==='convoy'?convoyStats:types[kind];
-  const unit = {kind,team,x,y,hp:spec.hp,max:spec.hp,unit:true,walkCycle:0,radius:9,hit:0,cooldown:0,phase:random()*6};
+  const hp=team===0&&game.upgrades?.legions&&isSoldier({kind})?Math.round(spec.hp*1.2):spec.hp;
+  const unit = {kind,team,x,y,hp,max:hp,unit:true,walkCycle:0,radius:9,hit:0,cooldown:0,phase:random()*6};
   game.units.push(unit);
   return unit;
 }
@@ -475,7 +502,7 @@ function move(unit,target,dt,stop=0){
   if(unit.x>=614 && unit.x<=666) goal={x:target.x>unit.x?669:611,y:CROSSING};
   const length=distance(unit,goal);
   if(length>0){
-    const step=Math.min(length,(unit.kind==='convoy'?convoyStats.speed:types[unit.kind].speed)*dt);
+    const step=Math.min(length,(unit.kind==='convoy'?convoyStats.speed:types[unit.kind].speed)*(unit.team===0&&game.upgrades.roads?1.12:1)*dt);
     unit.x+=(goal.x-unit.x)*step/length;
     unit.y+=(goal.y-unit.y)*step/length;
     unit.moving=true;
@@ -546,7 +573,40 @@ function tickResearch(dt){
   game.research=null;
   if(job.key==='age-up') game.age++;
   else game.upgrades[job.key]=true;
+  if(job.key==='legions') for(const u of game.units) if(u.team===0&&u.hp>0&&isSoldier(u)){u.max=Math.round(u.max*1.2);u.hp=Math.round(u.hp*1.2);}
   notice('اكتمل البحث · '+job.spec.name);
+}
+function decreeBlocker(key){
+  const spec=decrees[key];
+  if(game.paused||game.result) return 'اللعبة متوقفة';
+  if(spec.age>game.age) return 'متاح في '+ages[spec.age].name;
+  const ready=(game.decrees?.[key]||0)-game.time;
+  if(ready>0) return 'متاح بعد '+Math.ceil(ready)+' ث';
+  if(!available(spec.cost)) return 'الموارد مش كفاية';
+  if(key==='levy'&&!building(0,'keep')) return 'محتاج الحصن';
+  if(key==='levy'&&populationUsed()+game.queue.length+2>populationLimit()) return 'مفيش مكان في السكان';
+  return '';
+}
+function issueDecree(key){
+  const blocker=decreeBlocker(key);
+  if(blocker){notice(blocker+'.');return false;}
+  const spec=decrees[key];
+  for(const [resource,n] of Object.entries(spec.cost)) game.stock[resource]-=n;
+  game.decrees??={};
+  game.decrees[key]=game.time+spec.cooldown;
+  if(key==='tax') game.stock.gold+=60;
+  if(key==='fortify') for(const b of game.buildings) if(b.team===0&&b.hp>0&&!(b.progress<1)) b.hp=Math.min(b.max,b.hp+b.max*.25);
+  if(key==='levy'){
+    const keep=building(0,'keep');
+    for(let i=0;i<2;i++) spawn('guard',0,keep.x+30+i*14,keep.y+30);
+  }
+  if(key==='truce'){
+    game.nextRaid+=45;
+    if(game.free?.ai) game.free.ai.nextWave=Math.max(game.free.ai.nextWave,game.time)+45;
+  }
+  notice('صدر القرار · '+spec.name);
+  updateUI();
+  return true;
 }
 function inTerritory(point,kind){
   const home=point.x>=48 && point.x<=575 && point.y>=85 && point.y<=640;
@@ -681,6 +741,8 @@ function queueUnit(kind){
   const spec=types[kind];
   const camp=trainingCamp(kind);
   if(!camp){notice('محتاج '+labels[spec.producer]+' جاهز للتدريب.');return;}
+  const blocker=trainBlocker(kind);
+  if(blocker){notice(blocker+'.');return;}
   if(game.queue.length>=8){notice('طوابير التدريب مليانة.');return;}
   if(populationUsed()+game.queue.length>=populationLimit()){notice('وصلت لسعة السكان. أسّس مدينة عشان تزودها.');return;}
   if(Object.entries(spec.cost).some(([key,n])=>game.stock[key]<n)){notice('الموارد لسه مش كفاية.');return;}
@@ -704,18 +766,33 @@ function strike(source,target,damage,ranged){
   if(direction) source.facing=direction;
   target.hitDirection=direction || 1;
   const reduction=target.team===0 && target.unit && target.kind!=='worker' && game.upgrades.armor ? 2 : 0;
-  target.hp=Math.max(0,target.hp-Math.max(1,damage-reduction));
+  if(target.team===0 && !target.unit && game.upgrades.walls && ['keep','tower','hall','town'].includes(target.kind)) damage*=.75;
+  target.hp=Math.max(0,target.hp-Math.max(1,Math.round(damage-reduction)));
   target.hit=.22;
   if(wasAlive && target.hp===0) game.wrecks.push({x:target.x,y:target.y,kind:target.kind,team:target.team,unit:target.unit,time:target.unit?1.4:3.2});
   const heavy=source.kind==='catapult';
   if(ranged) game.shots.push({x:source.x,y:source.y-(source.unit?13:52),tx:target.x,ty:target.y-(target.unit?10:15),time:heavy?.42:.24,length:heavy?.42:.24,heavy});
   game.impacts.push({x:target.x,y:target.y-(target.unit?9:13),time:.35,delay:ranged?(heavy?.36:.21):0,heavy});
 }
+function leaderNear(unit){
+  return game.units.some(u=>u.kind==='leader'&&u.team===unit.team&&u.hp>0&&distance(u,unit)<=leaderAura.radius);
+}
+function leaderCount(team){
+  const queued=team===0?game.queue.filter(job=>job.kind==='leader').length:game.free?.recruits.filter(job=>job.kind==='leader').length||0;
+  return game.units.filter(u=>u.kind==='leader'&&u.team===team&&u.hp>0).length+queued;
+}
+function trainBlocker(kind){
+  if(types[kind].age>game.age) return 'متاح في '+ages[types[kind].age].name;
+  if(kind==='leader'&&leaderCount(0)) return 'عندك قائد بالفعل';
+  return '';
+}
 function engage(unit,target,dt){
   const spec=types[unit.kind];
   if(distance(unit,target)>spec.range+target.radius){move(unit,target,dt,spec.range+target.radius-2);return;}
   if(unit.cooldown<=0){
-    const damage=target.unit?spec.damage:spec.buildingDamage??spec.damage;
+    let damage=target.unit?spec.damage:spec.buildingDamage??spec.damage;
+    if(target.unit&&unit.team===0&&game.upgrades.weapons&&isSoldier(unit)) damage+=3;
+    if(unit.kind!=='leader'&&isSoldier(unit)&&leaderNear(unit)) damage*=1+leaderAura.bonus;
     strike(unit,target,damage,unit.kind==='chariot'||unit.kind==='catapult');
     unit.cooldown=spec.interval??.95;
   }
@@ -1701,7 +1778,7 @@ function drawSiege(u,c=ctx){
 }
 function paintPortrait(obj,icon){
   const frame=$('selection-portrait');
-  const roles={farmer:'farmer',carpenter:'artisan',smith:'artisan',hunter:'courier',scout:'courier',guard:'warrior'};
+  const roles={farmer:'farmer',carpenter:'artisan',smith:'artisan',hunter:'courier',scout:'courier',guard:'warrior',leader:'leader'};
   const role=obj?.kind==='worker'?obj.profession:obj?.kind;
   if(Object.hasOwn(roles,role)){
     frame.innerHTML='<span class="atlas-portrait" style="'+artStyle(art.portrait(game.age,roles[role]))+'"></span>';
@@ -1767,9 +1844,18 @@ function drawUnit(u){
   if(kind==='convoy') drawConvoy(u);
   else if(kind==='catapult') drawSiege(u);
   else if(mounted) drawMounted(u);
+  else if(kind==='leader') drawLeader(u);
   else drawFigure(u);
   if(kind==='worker' && u.team===0) drawWorkerStatus(u);
-  if(u.hp<u.max || selection.includes(u)) bar(u,x,y-(kind==='rider'?46:41),mounted?29:23);
+  if(u.hp<u.max || selection.includes(u)) bar(u,x,y-(kind==='leader'?55:kind==='rider'?46:41),mounted?29:23);
+}
+// A leader is drawn as an armoured figure with a crown and a standard in the team colour.
+function drawLeader(u){
+  drawFigure(Object.assign(Object.create(u),{kind:'guard'}));
+  const {x,y,team}=u,facing=u.facing??(team===0?1:-1),pole=x-9*facing,cx=x+1*facing;
+  line(ctx,[[pole,y-1],[pole,y-49]],'#3d3023',2);
+  poly(ctx,[[pole,y-49],[pole-15*facing,y-44],[pole,y-38]],team===0?'#e8c45a':'#d9664f','#3d3023');
+  poly(ctx,[[cx-4,y-34],[cx-4,y-39],[cx-2,y-36],[cx,y-40],[cx+2,y-36],[cx+4,y-39],[cx+4,y-34]],'#f1cf6b','#6b4f1d');
 }
 function bannerLabel(x,y,label,fill){
   const width=Math.max(66,label.length*8.2+22);
@@ -2114,18 +2200,32 @@ function updateResearchUI(){
   $('research-status').textContent=active?active.spec.name+' · '+Math.ceil(active.left)+' ث':'';
   $('research-progress').hidden=!active;
   $('research-progress').value=active?1-active.left/active.spec.time:0;
-  for(const [key,icon] of [['age-up','era'],['storage','storage'],['armor','armor']]){
+  for(const key of ['age-up',...Object.keys(upgrades)]){
     const spec=researchSpec(key);
     const blocker=researchBlocker(key);
     const cost=spec?.cost;
     const price=cost?Object.entries(cost).map(([resource,n])=>n+' '+labels[resource]).join(' + '):'';
     const title=[spec?.name||'آخر عصر',spec?.description,price,blocker].filter(Boolean).join(' · ');
-    if($(key).title!==title) iconButton(key,icon,title,cost);
+    if($(key).title!==title){
+      if(key==='age-up') iconButton(key,'era',title,cost);
+      else artButton(key,art.icon(upgrades[key].age,'craft'),title,cost);
+    }
     $(key).disabled=Boolean(blocker || game.paused || game.result);
     $(key).classList.toggle('active',active?.key===key);
   }
 }
+function updateDecreesUI(){
+  for(const [key,spec] of Object.entries(decrees)){
+    const blocker=decreeBlocker(key);
+    const price=Object.entries(spec.cost).map(([resource,n])=>n+' '+labels[resource]).join(' + ');
+    const title=[spec.name,spec.description,price,blocker].filter(Boolean).join(' · ');
+    const button=$('decree-'+key);
+    if(button.title!==title) artButton('decree-'+key,art.icon(spec.age,'authority'),title,spec.cost);
+    button.disabled=Boolean(blocker);
+  }
+}
 function updateUI(){
+  updateDecreesUI();
   const used=populationUsed(),limit=populationLimit();
   $('population-count').textContent=used+' / '+limit;
   $('population-queued').textContent=game.queue.length?'+'+game.queue.length:'';
@@ -2213,7 +2313,7 @@ function updateUI(){
   $('queue').textContent=first?(first.resource?jobs[first.resource].label:labels[first.kind])+' · '+Math.ceil(first.left)+' ث'+(queue.length>1?' · +'+(queue.length-1):'')+(active>1?' · '+active+' مباني بتدرّب':''):'طابور التدريب فاضي';
   for(const kind of trainable){
     const spec=types[kind];
-    $(kind).disabled=Boolean(game.result || game.paused || !trainingCamp(kind) || game.queue.length>=8 || used+game.queue.length>=limit || Object.entries(spec.cost).some(([key,n])=>game.stock[key]<n));
+    $(kind).disabled=Boolean(game.result || game.paused || !trainingCamp(kind) || trainBlocker(kind) || game.queue.length>=8 || used+game.queue.length>=limit || Object.entries(spec.cost).some(([key,n])=>game.stock[key]<n));
   }
 }
 function hitAt(point,team){
@@ -2327,7 +2427,8 @@ $('attack-move').onclick=()=>{
   if(orderMode) notice('دوس على وجهة الجيش. Esc للإلغاء.');
   else updateUI();
 };
-for(const key of ['age-up','storage','armor']) $(key).onclick=()=>startResearch(key);
+for(const key of ['age-up',...Object.keys(upgrades)]) $(key).onclick=()=>startResearch(key);
+for(const key of Object.keys(decrees)) $('decree-'+key).onclick=()=>issueDecree(key);
 for(const kind of Object.keys(structures)) $(kind).onclick=()=>beginBuild(kind);
 for(const kind of trainable) $(kind).onclick=()=>queueUnit(kind);
 window.addEventListener('keydown',event=>{
@@ -3563,6 +3664,8 @@ function aiRecruit(){
   for(const [kind,w] of weights){roll-=w;if(roll<=0&&!order.length)order.push(kind);}
   for(const [kind] of weights) if(!order.includes(kind)) order.push(kind);
   let queued=0;
+  // An army of six or more gets a leader for its aura.
+  if(army>=6&&!leaderCount(1)&&aiQueue('leader')) queued++;
   for(const kind of order) if(aiQueue(kind)&&++queued>=2) return;
 }
 function aiDefend(soldiers){
@@ -3652,7 +3755,7 @@ function completeFreeTraining(dt){
   game.free.recruits=pending;
 }
 configureMenu();
-for(const panel of ['build','training','research']){
+for(const panel of ['build','training','research','decrees']){
   $('show-'+panel).onclick=()=>$('combat-dock').setAttribute('data-panel',panel);
 }
 $('show-counts').onclick=()=>document.body.classList.toggle('show-counts');

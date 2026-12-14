@@ -162,6 +162,10 @@ body.historical>header,body.historical>main,body.historical>footer{display:none}
 body>header .tally{display:none}body.show-counts>header .tally{display:flex;order:5;width:100%}
 body:not(.historical)>header{padding:7px 13px;gap:8px}body:not(.historical)>header .tools button{min-height:33px;min-width:33px}
 body:not(.historical)>header .brand h1{font-size:22px}.dock{gap:8px;padding:7px 12px;min-height:76px}
+.art-icon{display:block;width:24px;height:24px;border-radius:4px;border:1px solid #b39b62;background-size:cover;background-position:center;background-repeat:no-repeat}
+.decree-tools{display:none;gap:6px;align-items:center;flex-wrap:wrap;border-inline-start:1px solid #80735283;padding-inline-start:9px}
+.dock[data-panel=decrees] .decree-tools{display:flex}
+.dock[data-panel=decrees] .training,.dock[data-panel=decrees] .build-tools,.dock[data-panel=decrees] .research-tools{display:none}
 .dock-tabs{display:flex;align-items:center;gap:3px}.dock-tabs button{min-height:33px;padding:4px 7px;font-size:11px}
 .dock[data-panel=build] .training,.dock[data-panel=build] .research-tools,.dock[data-panel=training] .build-tools,.dock[data-panel=training] .research-tools,.dock[data-panel=research] .training,.dock[data-panel=research] .build-tools{display:none}
 #project[hidden],#save-free[hidden],#free-speed[hidden]{display:none}
