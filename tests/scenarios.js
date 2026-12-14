@@ -387,12 +387,12 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
 {
   reset();
   assert(Object.keys(civilizations).length===5 && ages.length===6,'five civilizations and six actual eras');
-  const artFiles=[art.cover,art.village,...Object.keys(civilizations).map(art.civilization),
+  const artFiles=[art.cover,art.village,...Object.keys(civilizations).map(art.civilization),...storyResources.map(art.resource),
     ...eraArt.flatMap((_,era)=>[...iconKinds.map(kind=>art.icon(era,kind)),...portraitRoles.map(role=>art.portrait(era,role))])];
-  assert(artFiles.length===61 && artFiles.every(path=>path.startsWith('assets/')),'all artwork is read from the assets folder');
+  assert(artFiles.length===67 && artFiles.every(path=>path.startsWith('assets/')),'all artwork is read from the assets folder');
   const missingArt=artFiles.filter(path=>!fileExists(path));
   assert(!missingArt.length,'every artwork file exists'+(missingArt.length?': '+missingArt.join(', '):''));
-  const wrongSize=artFiles.filter(path=>!/(cover|village)/.test(path)).filter(path=>{const size=imageSize(path);return path.includes('/icons/')?size!=='140x140':path.includes('/portraits/')?size!=='184x153':size!=='285x240';});
+  const wrongSize=artFiles.filter(path=>!/(cover|village)/.test(path)).filter(path=>{const size=imageSize(path);return path.includes('/icons/')?size!=='140x140':path.includes('/portraits/')?size!=='288x288':path.includes('/resources/')?size!=='128x128':size!=='285x240';});
   assert(!wrongSize.length,'artwork files keep their tile sizes'+(wrongSize.length?': '+wrongSize.join(', '):''));
   assert(art.icon(9,'resource').includes('rome-')&&art.icon(-1,'resource').includes('settlement-'),'era art stays inside the six eras');
   const atlasTitle=$('civilizations').innerHTML;
@@ -554,7 +554,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   for(let i=0;i<1200;i++)d.tick(1/30);
   assert(d.h.buildings[0].progress===1,'selected worker completes the granary');
   assert(typeof d.frameShape==='function','history renderer available');
-  const sprite=document.getElementById('new-canvas');sprite.naturalWidth=184;sprite.naturalHeight=153;sprite.complete=true;
+  const sprite=document.getElementById('new-canvas');sprite.naturalWidth=288;sprite.naturalHeight=288;sprite.complete=true;
   d.frameShape();
   d.select(['u2']);d.update();
   assert($('hist-portrait').getAttribute('style').includes('portraits/settlement-farmer.png'),'history card shows the selected family portrait');
@@ -565,7 +565,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   const marker='<span>unchanged</span>';$('hist-stock').innerHTML=marker;d.update();
   assert($('hist-stock').innerHTML===marker,'resource bar is not rebuilt when nothing changed');
   d.h.stock.wood+=1;d.update();
-  assert($('hist-stock').innerHTML!==marker&&$('hist-stock').innerHTML.includes('icons/settlement-resource.jpg'),'resource bar refreshes when stock changes');
+  assert($('hist-stock').innerHTML!==marker&&$('hist-stock').innerHTML.includes('resources/grain.png'),'resource bar refreshes when stock changes');
 }
 
 {
@@ -865,7 +865,6 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
     }
     historyMode.close();
   }
-  assert(markup.grain.includes('settlement-resource')&&markup.oil.includes('greece-resource')&&markup.clay.includes('babylon-craft'),'grain, oil and clay show their own art');
-  assert(['stone','water','seed'].every(k=>markup[k].includes('<svg')&&!markup[k].includes('resource.jpg')),'stone, water and seeds get their own line icons');
+  assert(storyResources.every(k=>markup[k].includes('resources/'+k+'.png')),'every story resource shows its own picture');
   assert(new Set(['stone','water','seed','grain','clay','oil'].map(k=>markup[k])).size===6,'no two story resources share an icon');
 }

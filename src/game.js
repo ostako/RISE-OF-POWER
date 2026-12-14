@@ -13,8 +13,11 @@ const art={
   village:'assets/village-buildings.png',
   civilization:key=>artRoot+'covers/'+key+'.jpg',
   icon:(era,kind)=>artRoot+'icons/'+eraArt[clampEra(era)]+'-'+kind+'.jpg',
-  portrait:(era,role)=>artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png'
+  portrait:(era,role)=>artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png',
+  resource:key=>artRoot+'resources/'+key+'.png'
 };
+// Story resources with their own picture in assets/Rise-of-Power-Art/resources.
+const storyResources=['grain','seed','stone','clay','water','oil'];
 function clampEra(era){return Math.max(0,Math.min(eraArt.length-1,Math.floor(Number(era)||0)));}
 function cssUrl(path){return "url('"+path+"')";}
 function artStyle(path){return 'background-image:'+cssUrl(path);}
@@ -138,9 +141,6 @@ const stockKeys
 const stockIcons = ['◆','▰','✿','⬟'];
 const stockColors = ['#efbc59','#d0a075','#f49b86','#b4cbd9'];
 const iconShapes={
-  stone:'<path class="ink" d="M3 19l2-7 6-2 3 3-1 6z"/><path class="light" d="m11 10 5-4 5 3-1 7-6 3"/><path d="M5 12l6-2m3 3 6-4"/>',
-  water:'<path class="ink" d="M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/><path class="light" d="M9 15a3 3 0 0 0 3 3"/>',
-  seed:'<path class="ink" d="M12 21v-8"/><path class="light" d="M12 13c-1-4-4-6-8-6 0 4 3 6 8 6zm0 0c1-3 3-5 7-5 0 3-3 5-7 5z"/>',
   gold:'<path class="ink" d="m3 16 4-8 7-3 5 5 2 8-8 2z"/><path class="light" d="m7 8 7-3 5 5-7 3z"/><path d="m12 13 1 7m6-10 2 8"/>',
   wood:'<path class="ink" d="m4 10 11-5c5-2 8 2 5 6L9 17z"/><ellipse class="light" cx="7" cy="14" rx="4" ry="4"/><path d="m10 10 8-4M6 13l2 1-1 2"/>',
   food:'<path class="ink" d="M6 19c1-3 4-6 9-12l3-2-1 5c-2 5-5 8-11 9z"/><path d="m6 21 9-12m-5 7-2-5m5 2 4-1m-3-1-1-5"/>',
@@ -2557,9 +2557,8 @@ const historyMode=(()=>{
   const ground=document.createElement('canvas');ground.width=W;ground.height=H;
   const land=ground.getContext('2d');
   let h=null,unlocked=read(progressKey,0),intro=false,mode='',selected=[],drag=null,pointer=null,last=0,stamp=0,stockMarkup='';
-  // Each story resource has its own picture: era art where one fits, otherwise a line icon.
-  const resourceArt={grain:art.icon(0,'resource'),clay:art.icon(3,'craft'),oil:art.icon(4,'resource')};
-  const resourceIcon=k=>resourceArt[k]?'<span class="age-art hist-res-art" aria-hidden="true" style="'+artStyle(resourceArt[k])+'"></span>':iconMarkup(iconShapes[k]?k:'food');
+  // Story resources use their own pictures; food, wood and gold keep the line icons of the main game.
+  const resourceIcon=k=>storyResources.includes(k)?'<span class="hist-res-art" aria-hidden="true" style="'+artStyle(art.resource(k))+'"></span>':iconMarkup(iconShapes[k]?k:'food');
   // One portrait per family, used by both the map figure and the selection card.
   const familyPortrait=['farmer','artisan','farmer','courier'];
   const familyRole=id=>familyPortrait[Number(String(id).slice(1))]||'farmer';
