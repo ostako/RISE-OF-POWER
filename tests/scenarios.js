@@ -504,6 +504,26 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   make(434,266,2);make(569,316,3);histTick(21);
   $('hist-act').onclick();histTick(19);
   assert(at().result==='win'&&at().stock.water>0&&$('hist-next').hidden,'Rome delivers water and closes six-chapter campaign');
+  // Audit 3eba9ab: a canal section beside the forum trapped stone carriers in a detour loop.
+  function romeRun(first){
+    historyMode.open(5);if(!$('hist-skip').hidden)$('hist-skip').onclick();$('hist-pick-direct').onclick();
+    collect(0,'stone');collect(1,'stone');make(first.x,first.y,2);histTick(14);make(330,330,3);histTick(81);
+    return at().stock.stone;
+  }
+  for(const spot of [{x:246,y:270},{x:240,y:240},{x:280,y:280},{x:320,y:200},{x:400,y:200}])
+    assert(romeRun(spot)>=6,'stone carriers route around a canal section at '+spot.x+','+spot.y);
+  {
+    historyMode.open(5);if(!$('hist-skip').hidden)$('hist-skip').onclick();$('hist-pick-direct').onclick();
+    // Sixteen finished sections ring the quarry; three are missing, and the middle of that gap
+    // is a legal spot by spacing alone (53+ from every section). Building there would seal the quarry.
+    const quarry=site('stone'),ring=[];
+    for(let k=0;k<16;k++){const a=k*Math.PI/8+Math.PI/2;ring.push({x:quarry.x+70*Math.cos(a),y:quarry.y+70*Math.sin(a)});}
+    const gap=ring[0];
+    ring.slice(2,15).forEach((p,k)=>at().buildings.push({id:'wall'+k,kind:'ring-wall',x:p.x,y:p.y,progress:1,time:1,cost:{},label:'قسم'}));
+    assert(at().buildings.every(b=>Math.hypot(b.x-gap.x,b.y-gap.y)>53),'the sealing spot passes the spacing rule');
+    const count=at().buildings.length;make(gap.x,gap.y,2);
+    assert(at().buildings.length===count,'a building that would wall off a resource site is refused');
+  }
   historyMode.close();
 }
 {
