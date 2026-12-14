@@ -387,7 +387,14 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
 {
   reset();
   assert(Object.keys(civilizations).length===5 && ages.length===6,'five civilizations and six actual eras');
-  assert(['cover','egypt','assyria','babylon','greece','rome','eras','portraits'].every(id=>chronicleArt[id].startsWith('data:image/')),'all reference artwork is embedded offline');
+  const artFiles=[art.cover,art.village,...Object.keys(civilizations).map(art.civilization),
+    ...eraArt.flatMap((_,era)=>[...iconKinds.map(kind=>art.icon(era,kind)),...portraitRoles.map(role=>art.portrait(era,role))])];
+  assert(artFiles.length===61 && artFiles.every(path=>path.startsWith('assets/')),'all artwork is read from the assets folder');
+  const missingArt=artFiles.filter(path=>!fileExists(path));
+  assert(!missingArt.length,'every artwork file exists'+(missingArt.length?': '+missingArt.join(', '):''));
+  const wrongSize=artFiles.filter(path=>!/(cover|village)/.test(path)).filter(path=>{const size=imageSize(path);return path.includes('/icons/')?size!=='140x140':path.includes('/portraits/')?size!=='184x153':size!=='285x240';});
+  assert(!wrongSize.length,'artwork files keep their tile sizes'+(wrongSize.length?': '+wrongSize.join(', '):''));
+  assert(art.icon(9,'resource').includes('rome-')&&art.icon(-1,'resource').includes('settlement-'),'era art stays inside the six eras');
   const atlasTitle=$('civilizations').innerHTML;
   assert(atlasTitle.includes('روض')===false && atlasTitle.includes('روما') && atlasTitle.includes('مصر'),'civilization chooser displays the intended cards');
   $('open-chronicle').onclick(); assert($('chronicle').open,'chronicle opens from game toolbar');
@@ -415,7 +422,10 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   assert($('age-up').disabled && quoteTrade('sellWood').amount===23,'sixth era closes advancement and retains era bonuses');
   const farmer=game.units.find(u=>u.profession==='farmer');
   selection=[farmer];updateUI();
-  assert($('selection-portrait').innerHTML.includes('atlas-portrait') && $('selection-portrait').innerHTML.includes('100%'),'in-game worker portrait advances to sixth atlas row');
+  assert($('selection-portrait').innerHTML.includes('atlas-portrait') && $('selection-portrait').innerHTML.includes('portraits/rome-farmer.png'),'in-game worker portrait advances to the sixth era');
+  assert($('current-age-art').getAttribute('style').includes('icons/rome-architecture.jpg'),'era badge shows the sixth era icon');
+  const guard=game.units.find(u=>u.kind==='guard');selection=[guard];portraitIcon=null;updateUI();
+  assert($('selection-portrait').innerHTML.includes('portraits/rome-warrior.png'),'guards use the warrior portrait of the current era');
 }
 {
   function hp(point){
@@ -542,8 +552,18 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   for(let i=0;i<1200;i++)d.tick(1/30);
   assert(d.h.buildings[0].progress===1,'selected worker completes the granary');
   assert(typeof d.frameShape==='function','history renderer available');
-  const sprite=document.getElementById('new-canvas');sprite.naturalWidth=920;sprite.naturalHeight=920;
+  const sprite=document.getElementById('new-canvas');sprite.naturalWidth=184;sprite.naturalHeight=153;sprite.complete=true;
   d.frameShape();
+  d.select(['u2']);d.update();
+  assert($('hist-portrait').getAttribute('style').includes('portraits/settlement-farmer.png'),'history card shows the selected family portrait');
+  d.select(['u3']);d.update();
+  assert($('hist-portrait').getAttribute('style').includes('portraits/settlement-courier.png'),'carrier family uses the courier portrait on the card');
+  d.select([]);d.update();
+  assert($('hist-portrait').getAttribute('style')===null,'portrait clears when nothing is selected');
+  const marker='<span>unchanged</span>';$('hist-stock').innerHTML=marker;d.update();
+  assert($('hist-stock').innerHTML===marker,'resource bar is not rebuilt when nothing changed');
+  d.h.stock.wood+=1;d.update();
+  assert($('hist-stock').innerHTML!==marker&&$('hist-stock').innerHTML.includes('icons/settlement-resource.jpg'),'resource bar refreshes when stock changes');
 }
 
 {
@@ -695,4 +715,13 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   $('valley-turns').onclick();
   assert(d.h.stock.food===1 && d.h.time===27 && d.h.valley.wool===1,'three extra foraging days fund the training, shepherd and trade');
   assert(d.h.valley.phase==='settled' && d.h.valley.water.every(n=>n===2),'scheduled turns satisfy all three villages directly');
+}
+{
+  freeOptions=null;reset(1);
+  const wagon=game.units.find(u=>u.kind==='convoy');
+  wagon.hp=0;tick(.01);
+  assert(game.escort.lost===1&&game.scenario.losses===0,'lost supply wagons are reported apart from troop losses');
+}
+{
+  assert(!artStyle(art.icon(0,'resource')).includes('"'),'inline art styles stay valid inside quoted HTML attributes');
 }

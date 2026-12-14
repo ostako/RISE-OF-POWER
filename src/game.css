@@ -126,13 +126,13 @@ header{border-bottom-color:#83734e}.dock{border-top-color:#83734e}
 .civilization-text b{color:#ffeecc;font-size:14px}.civilization-text small{font-size:11px;line-height:1.4;color:#e8d6b7}
 .chronicle-ages{list-style:none;margin:13px 0 10px;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .chronicle-ages li{display:flex;align-items:center;gap:5px;min-width:0;color:#f7e3b8;font-size:11px;background:#312719;border:1px solid #644f35;border-radius:4px;padding:4px}
-.age-art{display:block;flex:none;width:29px;height:28px;border-radius:3px;background-color:#84704b;background-size:400% 600%;background-position:66.6667% var(--age-position)}
+.age-art{display:block;flex:none;width:29px;height:28px;border-radius:3px;background-color:#84704b;background-size:cover;background-position:center;background-repeat:no-repeat}
 .chronicle-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .chronicle-actions button{min-height:39px}.chronicle-info{font-size:12px;margin:3px 0;color:#edd9b4}
 #faction-label{font-size:11px;color:#e2c783}.age-display{grid-template-columns:auto 1fr;align-items:center}
 .age-display .age-art{grid-row:1/3;width:37px;height:35px;border:1px solid #9c8056}
 .age-display progress,.age-display small{grid-column:2}
-.atlas-portrait{display:block;width:100%;height:100%;background-size:500% 600%;background-position:var(--portrait-x) var(--portrait-y);background-repeat:no-repeat}
+.atlas-portrait{display:block;width:100%;height:100%;background-size:cover;background-position:center bottom;background-repeat:no-repeat}
 @media(max-width:650px){
   .chronicle-hero{min-height:165px;padding:14px}.chronicle-body{padding:12px}
   .civilizations{grid-template-columns:repeat(3,minmax(0,1fr))}.chronicle-ages{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -166,9 +166,9 @@ body:not(.historical)>header .brand h1{font-size:22px}.dock{gap:8px;padding:7px 
 .dock[data-panel=build] .training,.dock[data-panel=build] .research-tools,.dock[data-panel=training] .build-tools,.dock[data-panel=training] .research-tools,.dock[data-panel=research] .training,.dock[data-panel=research] .build-tools{display:none}
 #project[hidden],#save-free[hidden],#free-speed[hidden]{display:none}
 .mission{width:min(245px,61%);padding:6px 8px}
-.hist-identity{display:flex;align-items:center;gap:7px}.hist-portrait{flex:none;width:32px;height:38px;border:1px solid #94794f;border-radius:4px;background:#394739}.hist-portrait.atlas-portrait{flex:none;width:32px;height:38px}
+.hist-identity{display:flex;align-items:center;gap:7px}.hist-portrait{flex:none;width:32px;height:38px;border:1px solid #94794f;border-radius:4px;background-color:#394739}.hist-portrait.atlas-portrait{flex:none;width:32px;height:38px;background-size:cover;background-position:center bottom;background-repeat:no-repeat}
 .hist-story-art{display:block;width:100%;aspect-ratio:3.8;background-size:cover;background-position:center 45%;border:1px solid #9b7951;border-radius:5px;margin-bottom:9px;background-color:#6a5336}
-.hist-res-art{width:17px;height:17px;background-position:0 var(--age-position)}
+.hist-res-art{width:17px;height:17px}
 
 @media(min-width:700px){.hist-top{align-items:center;flex-wrap:nowrap;gap:6px;padding:4px 8px;min-height:44px}#hist-stock{flex-wrap:nowrap;gap:4px;overflow-x:auto}.hist-stock-item{padding:3px 5px}.hist-dock{min-height:49px;padding:5px 9px}}
 
