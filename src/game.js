@@ -3409,9 +3409,12 @@ const historyMode=(()=>{
     charge(spec.cost);
     const building={id:'b'+(++h.serial),kind:spec.kind,x:point.x,y:point.y,progress:0,time:spec.time,cost:{...spec.cost},label:spec.name};
     h.buildings.push(building);
-    worker.orders=[];worker.command={action:'build',target:building.id};
-    worker.status='بينقل مواد البناء';
-    mode='';alert('اتحجز موقع '+spec.name+'.'); update();
+    const plan={action:'build',target:building.id};
+    // A worker already on a construction site finishes it first; the new site waits in its queue.
+    const busy=worker.command?.action==='build'&&byId(worker.command.target)?.progress<1;
+    if(busy)(worker.orders??=[]).push(plan);
+    else{worker.orders=[];worker.command=plan;worker.status='بينقل مواد البناء';}
+    mode='';alert('اتحجز موقع '+spec.name+(busy?'. العامل هيبنيه بعد اللي في إيده.':'.')); update();
   }
   function cancelBuilding(){
     const building=h.buildings.find(b=>selected.includes(b.id)&&b.progress<1);
@@ -3425,13 +3428,15 @@ const historyMode=(()=>{
   }
   function order(point,append=false){
     if(mode==='build'){buildAt(point);return;}
-    const found=sites().find(n=>distance(n,point)<36);
+    // An unfinished site is already paid for, so any worker sent to it just builds.
+    const unfinished=h.buildings.find(b=>b.progress<1&&distance({x:b.x,y:b.y-10},point)<28);
+    const found=!unfinished&&sites().find(n=>distance(n,point)<36);
     const work=h.units.filter(u=>selected.includes(u.id));
     if(!work.length){alert('اختار عامل الأول.');return;}
-    if(!found&&onWater(point)){alert('المكان جوّه المية. اختار أرض أو استخدم المرسى لنقل الشحنة.');return;}
+    if(!found&&!unfinished&&onWater(point)){alert('المكان جوّه المية. اختار أرض أو استخدم المرسى لنقل الشحنة.');return;}
     sound('order');
     work.forEach((u,i)=>{
-      const plan=found?{action:'collect',node:found.id,load:0,phase:'out'}:{action:'move',x:point.x+(i%2)*13,y:point.y+Math.floor(i/2)*13};
+      const plan=unfinished?{action:'build',target:unfinished.id}:found?{action:'collect',node:found.id,load:0,phase:'out'}:{action:'move',x:point.x+(i%2)*13,y:point.y+Math.floor(i/2)*13};
       if(append && u.command){(u.orders??=[]).push(plan);return;}
       u.status='بيتحرك';u.orders=[];u.command=plan;
     });

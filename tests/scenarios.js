@@ -648,6 +648,31 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
 }
 
 {
+  // Fix 2: a second build order queues behind the first, and any worker sent to an unfinished site finishes it for free.
+  historyMode.open(2);
+  let d=historyMode.debug();d.finishIntro();if(d.h.night?.phase==='planning')d.finishIntro();
+  const wood=d.h.stock.wood,cost=historicalData.chapters[2].build.cost.wood,builder=d.h.units[0];
+  d.select([builder.id]);d.buildAt({x:520,y:396});
+  d.select([builder.id]);d.buildAt({x:600,y:300});
+  const [first,second]=d.h.buildings;
+  assert(builder.command?.target===first.id&&builder.orders?.length===1&&builder.orders[0].target===second.id,'a busy builder queues the next station instead of abandoning the first');
+  let firstDone=null;
+  for(let i=0;i<12*80&&second.progress<1;i++){d.tick(1/12);if(first.progress>=1&&firstDone===null)firstDone=second.progress;}
+  assert(first.progress>=1&&second.progress>=1&&firstDone===0,'both Assyrian stations finish, in the order they were placed');
+  assert(d.h.stock.wood===wood-2*cost&&wood-d.h.stock.wood===24,'two stations cost exactly 24 wood');
+  historyMode.open(2);
+  d=historyMode.debug();d.finishIntro();if(d.h.night?.phase==='planning')d.finishIntro();
+  d.select([d.h.units[0].id]);d.buildAt({x:520,y:396});
+  const stranded=d.h.buildings[0],paid=d.h.stock.wood;
+  d.h.units[0].command=null;
+  const helper=d.h.units[1];d.select([helper.id]);d.order({x:stranded.x,y:stranded.y-10});
+  assert(helper.command?.action==='build'&&helper.command.target===stranded.id,'right-clicking an unfinished site sends the worker to build it');
+  for(let i=0;i<12*40&&stranded.progress<1;i++)d.tick(1/12);
+  assert(stranded.progress>=1&&d.h.stock.wood===paid,'any worker completes a stranded site without paying again');
+  historyMode.close();
+}
+
+{
   const slot='rise-of-power-history-v1';
   historyMode.open(0);
   let d=historyMode.debug();
