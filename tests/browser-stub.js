@@ -1,6 +1,6 @@
 const print=console.log;
 const gradient = {addColorStop(){}};
-const c = new Proxy({}, {get:(obj,key)=>['createLinearGradient','createRadialGradient'].includes(key)?()=>gradient:key==='createImageData'?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):(()=>{})});
+const c = new Proxy({}, {get:(obj,key)=>obj[key]??(['createLinearGradient','createRadialGradient'].includes(key)?()=>gradient:key==='createImageData'?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):(()=>{}))});
 const elements = {};
 const document = {body:{classList:{add(){},remove(){},toggle(){}}},
   createElement:()=>document.getElementById('new-canvas'),
