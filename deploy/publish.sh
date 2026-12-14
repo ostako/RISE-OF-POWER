@@ -8,6 +8,9 @@ release=$(mktemp -d "$parent/releases/game.XXXXXXXX")
 chmod 755 "$release"
 mkdir "$release/src"
 install -m 644 "$repo/index.html" "$release/index.html"
+# Stamp script, style and art URLs with the commit so browsers drop cached copies after a deploy.
+version=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || printf '%s' "${release##*/}")
+sed -i "s/?v=dev/?v=$version/g" "$release/index.html"
 install -m 644 "$repo/src/game.js" "$repo/src/game.css" "$release/src/"
 # The game reads its artwork from assets/ at runtime.
 mkdir "$release/assets"

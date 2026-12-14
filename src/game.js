@@ -4,17 +4,21 @@ const map = $('map'), ctx = map.getContext('2d');
 const minimap=$('minimap'), mapPreview=minimap.getContext('2d');
 // Artwork is loaded from assets/. Replacing a file there changes it in the game.
 const artRoot='assets/Rise-of-Power-Art/';
+// deploy/publish.sh stamps index.html with the commit (game.js?v=<commit>). The same stamp goes on
+// every art URL, so browsers fetch new pictures after a deploy instead of showing cached ones.
+const assetVersion=(document.currentScript?.src?.match(/[?&]v=([\w.-]+)/)||[])[1]||'';
+const stamp=path=>assetVersion&&assetVersion!=='dev'?path+'?v='+assetVersion:path;
 const eraArt=['settlement','egypt','assyria','babylon','greece','rome'];
 // iconKinds and portraitRoles list the expected files; the tests check each one exists.
 const iconKinds=['resource','craft','architecture','authority'];
 const portraitRoles=['farmer','artisan','courier','warrior','leader'];
 const art={
-  cover:artRoot+'covers/cover.jpg',
-  village:'assets/village-buildings.png',
-  civilization:key=>artRoot+'covers/'+key+'.jpg',
-  icon:(era,kind)=>artRoot+'icons/'+eraArt[clampEra(era)]+'-'+kind+'.jpg',
-  portrait:(era,role)=>artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png',
-  resource:key=>artRoot+'resources/'+key+'.png'
+  cover:stamp(artRoot+'covers/cover.jpg'),
+  village:stamp('assets/village-buildings.png'),
+  civilization:key=>stamp(artRoot+'covers/'+key+'.jpg'),
+  icon:(era,kind)=>stamp(artRoot+'icons/'+eraArt[clampEra(era)]+'-'+kind+'.jpg'),
+  portrait:(era,role)=>stamp(artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png'),
+  resource:key=>stamp(artRoot+'resources/'+key+'.png')
 };
 // Story resources with their own picture in assets/Rise-of-Power-Art/resources.
 const storyResources=['grain','seed','stone','clay','water','oil'];

@@ -868,3 +868,6 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(storyResources.every(k=>markup[k].includes('resources/'+k+'.png')),'every story resource shows its own picture');
   assert(new Set(['stone','water','seed','grain','clay','oil'].map(k=>markup[k])).size===6,'no two story resources share an icon');
 }
+{
+  assert(stamp('assets/x.png')==='assets/x.png'&&!art.cover.includes('?'),'art paths stay plain until publish stamps a version');
+}
