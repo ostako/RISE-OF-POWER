@@ -41,9 +41,11 @@ const gameAudio=(()=>{
   let ctx=null,bus=null,buffers=new Map(),loading=null,lastPlay=new Map(),voices=0;
   let view=null,mood='menu',intensity=0,scene={water:false,birds:false},ambient=null;
   let seq={step:0,next:0,phrase:[],bar:0};
-  // The start screen plays Osama's theme (assets/audio/theme.mp3, 3.5 min). It streams through an
-  // <audio> element, so a long track is never decoded into memory, and still goes through the music bus.
-  let theme=null;
+  // Osama's tracks: «The Four-Motif Journey» on the start screen, «Living Civilization» while playing
+  // (story and battles). Each streams through an <audio> element, so the long files are never
+  // decoded into memory, and still goes through the music bus for volume and mute.
+  const tracks={menu:{file:'theme',gain:1.6},story:{file:'play',gain:1.1},battle:{file:'play',gain:1.1}};
+  const players=new Map();
 
   function store(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs));}catch{}}
   function syncControls(){
@@ -141,25 +143,30 @@ const gameAudio=(()=>{
 
   function startTheme(){
     if(typeof Audio!=='function'||!ctx.createMediaElementSource)return;
-    const el=new Audio(url('theme'));el.loop=true;el.preload='auto';
-    const gain=ctx.createGain();gain.gain.value=0;
-    ctx.createMediaElementSource(el).connect(gain);gain.connect(bus.music);
-    theme={el,gain};
+    for(const file of new Set(Object.values(tracks).map(t=>t.file))){
+      const el=new Audio(url(file));el.loop=true;el.preload=file==='theme'?'auto':'metadata';
+      const gain=ctx.createGain();gain.gain.value=0;
+      ctx.createMediaElementSource(el).connect(gain);gain.connect(bus.music);
+      players.set(file,{el,gain,stop:0});
+    }
     applyTheme();
   }
-  function themeActive(){return Boolean(theme)&&mood==='menu';}
+  function themeActive(){return players.has(tracks[mood]?.file);}
   function applyTheme(){
-    if(!theme)return;
+    if(!ctx||!players.size)return;
+    const wanted=tracks[mood];
     const now=ctx.currentTime;
-    theme.gain.gain.cancelScheduledValues(now);theme.gain.gain.setValueAtTime(theme.gain.gain.value,now);
-    if(themeActive()){
-      // Pick up where it stopped; a full stop restarts it from the top.
-      if(theme.el.paused)theme.el.play().catch(()=>{});
-      theme.gain.gain.linearRampToValueAtTime(1.6,now+1.2);
-      clearTimeout(theme.stop);
-    }else{
-      theme.gain.gain.linearRampToValueAtTime(0,now+1.5);
-      clearTimeout(theme.stop);theme.stop=setTimeout(()=>{if(!themeActive())theme.el.pause();},1600);
+    for(const [file,p] of players){
+      p.gain.gain.cancelScheduledValues(now);p.gain.gain.setValueAtTime(p.gain.gain.value,now);
+      clearTimeout(p.stop);
+      if(wanted?.file===file){
+        // Story and battles share a track, so moving between them never restarts it.
+        if(p.el.paused)p.el.play().catch(()=>{});
+        p.gain.gain.linearRampToValueAtTime(wanted.gain,now+1.2);
+      }else{
+        p.gain.gain.linearRampToValueAtTime(0,now+1.5);
+        p.stop=setTimeout(()=>{if(tracks[mood]?.file!==file)p.el.pause();},1600);
+      }
     }
   }
 
@@ -275,6 +282,6 @@ const gameAudio=(()=>{
   }
   // Story calls by its own names.
   function play(kind,point){return sfx({chapter:'victory',build:'built'}[kind]||kind,point);}
-  return {files:()=>[...names,'theme'].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
-    state:()=>({theme:theme?{playing:!theme.el.paused,time:theme.el.currentTime,gain:theme.gain.gain.value}:null,context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
+  return {files:()=>[...names,'theme','play'].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
+    state:()=>({tracks:Object.fromEntries([...players].map(([f,p])=>[f,{playing:!p.el.paused,time:p.el.currentTime,gain:p.gain.gain.value}])),context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
 })();
