@@ -785,3 +785,72 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   freeMatch('egypt');delete game.free.ai;game.free.ai=undefined;game.time=5;tickFree(0);
   assert(game.free.ai&&game.free.ai.waves===0,'older free-match saves pick up the new AI');
 }
+{
+  freeOptions=null;reset(0);
+  game.stock={gold:900,wood:900,food:900,iron:900};
+  queueUnit('leader');
+  assert(!game.queue.some(j=>j.kind==='leader')&&$('leader').disabled,'leader needs the second era');
+  game.age=1;queueUnit('leader');
+  assert(game.queue.some(j=>j.kind==='leader'),'leader trains at the keep from the second era');
+  queueUnit('leader');
+  assert(game.queue.filter(j=>j.kind==='leader').length===1,'only one leader per side');
+  for(let i=0;i<30*20&&!game.units.some(u=>u.kind==='leader');i++) tick(1/30);
+  const leader=game.units.find(u=>u.kind==='leader'&&u.team===0);
+  assert(leader&&leader.max===types.leader.hp,'leader joins the army');
+  selection=[leader];portraitIcon=null;updateUI();
+  assert($('selection-portrait').innerHTML.includes('portraits/egypt-leader.png'),'leader shows the leader portrait of the era');
+
+  const ally=spawn('guard',0,leader.x+20,leader.y),dummy=spawn('worker',1,ally.x+10,ally.y);dummy.max=dummy.hp=500;
+  ally.cooldown=0;engage(ally,dummy,0);
+  assert(500-dummy.hp===Math.round(types.guard.damage*1.25),'soldiers near the leader hit 25% harder');
+  leader.hp=0;ally.cooldown=0;const before=dummy.hp;engage(ally,dummy,0);
+  assert(before-dummy.hp===types.guard.damage,'the aura ends with the leader');
+  dummy.hp=0;tick(.01);
+
+  game.upgrades.weapons=true;const dummy2=spawn('worker',1,ally.x+10,ally.y);dummy2.max=dummy2.hp=500;ally.cooldown=0;engage(ally,dummy2,0);
+  assert(500-dummy2.hp===types.guard.damage+3,'sharpened weapons add 3 damage');
+  dummy2.hp=0;tick(.01);
+
+  game.research=null;game.age=5;startResearch('legions');tickResearch(99);
+  assert(game.upgrades.legions&&ally.max===Math.round(types.guard.hp*1.2),'legions raise existing soldiers health');
+  assert(spawn('rider',0,300,300).max===Math.round(types.rider.hp*1.2),'legions raise new soldiers health');
+  assert(spawn('worker',0,300,300).max===types.worker.hp,'legions leave workers alone');
+
+  game.upgrades.walls=true;const keep=building(0,'keep');const hp=keep.hp;strike(spawn('guard',1,keep.x,keep.y),keep,20,false);
+  assert(hp-keep.hp===15,'city walls take a quarter off damage to the keep');
+
+  game.upgrades.roads=true;const runner=spawn('guard',0,100,300);move(runner,{x:500,y:300},1);
+  assert(Math.abs(runner.x-100-types.guard.speed*1.12)<.01,'paved roads speed units up');
+
+  for(const key of ['weapons','roads','walls','legions']) assert(upgrades[key]&&$(key).innerHTML.includes('icons/'),'research '+key+' uses its era craft art');
+}
+{
+  freeOptions=null;reset(0);
+  game.stock={gold:0,wood:300,food:300,iron:300};
+  assert(!issueDecree('tax'),'decrees need their era');
+  game.age=4;updateUI();
+  assert($('decree-tax').innerHTML.includes('authority')&&!$('decree-tax').disabled,'decree buttons show authority art');
+  assert(issueDecree('tax')&&game.stock.gold===60&&game.stock.food===260,'harvest tax turns food into gold');
+  assert(!issueDecree('tax')&&decreeBlocker('tax').includes('بعد'),'decrees wait for their cooldown');
+  game.time+=61;assert(decreeBlocker('tax')==='','cooldown ends');
+  const keep=building(0,'keep');keep.hp=100;
+  issueDecree('fortify');
+  assert(keep.hp===100+keep.max*.25,'emergency fortification repairs a quarter');
+  game.stock.gold=100;const guards=game.units.filter(u=>u.kind==='guard'&&u.team===0).length;
+  assert(issueDecree('levy')&&game.units.filter(u=>u.kind==='guard'&&u.team===0).length===guards+2,'general levy brings two guards');
+  game.stock.gold=100;const raid=game.nextRaid;issueDecree('truce');
+  assert(game.nextRaid===raid+45,'truce delays the next campaign raid');
+  freeOptions={player:'egypt',enemy:'rome',map:'green',win:'keep',level:'hard'};reset(0);
+  game.age=4;game.stock.gold=100;const wave=game.free.ai.nextWave;issueDecree('truce');
+  assert(game.free.ai.nextWave===wave+45,'truce delays the AI wave');
+  freeOptions=null;
+}
+{
+  freeOptions={player:'egypt',enemy:'rome',map:'green',win:'keep',level:'hard'};reset(0);
+  for(let i=0;i<6;i++) spawn('guard',1,1000+i*9,440);
+  game.free.enemyStock={gold:500,wood:500,food:500,iron:500};game.free.ai.nextThink=0;tickFree(0);
+  assert(game.free.recruits.some(j=>j.kind==='leader'),'AI raises a leader once its army is six strong');
+  game.free.ai.nextThink=0;tickFree(0);
+  assert(game.free.recruits.filter(j=>j.kind==='leader').length===1,'AI keeps one leader');
+  freeOptions=null;
+}
