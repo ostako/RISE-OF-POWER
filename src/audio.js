@@ -41,6 +41,9 @@ const gameAudio=(()=>{
   let ctx=null,bus=null,buffers=new Map(),loading=null,lastPlay=new Map(),voices=0;
   let view=null,mood='menu',intensity=0,scene={water:false,birds:false},ambient=null;
   let seq={step:0,next:0,phrase:[],bar:0};
+  // The start screen plays Osama's theme (assets/audio/theme.mp3, 3.5 min). It streams through an
+  // <audio> element, so a long track is never decoded into memory, and still goes through the music bus.
+  let theme=null;
 
   function store(){try{localStorage.setItem(prefsKey,JSON.stringify(prefs));}catch{}}
   function syncControls(){
@@ -83,6 +86,7 @@ const gameAudio=(()=>{
       for(const key of ['music','effects','ambient']){bus[key]=ctx.createGain();bus[key].connect(bus.master);}
       levels();
       load();
+      startTheme();
       startAmbient();
       setInterval(schedule,90);
     }
@@ -135,6 +139,30 @@ const gameAudio=(()=>{
     return played;
   }
 
+  function startTheme(){
+    if(typeof Audio!=='function'||!ctx.createMediaElementSource)return;
+    const el=new Audio(url('theme'));el.loop=true;el.preload='auto';
+    const gain=ctx.createGain();gain.gain.value=0;
+    ctx.createMediaElementSource(el).connect(gain);gain.connect(bus.music);
+    theme={el,gain};
+    applyTheme();
+  }
+  function themeActive(){return Boolean(theme)&&mood==='menu';}
+  function applyTheme(){
+    if(!theme)return;
+    const now=ctx.currentTime;
+    theme.gain.gain.cancelScheduledValues(now);theme.gain.gain.setValueAtTime(theme.gain.gain.value,now);
+    if(themeActive()){
+      // Pick up where it stopped; a full stop restarts it from the top.
+      if(theme.el.paused)theme.el.play().catch(()=>{});
+      theme.gain.gain.linearRampToValueAtTime(1.6,now+1.2);
+      clearTimeout(theme.stop);
+    }else{
+      theme.gain.gain.linearRampToValueAtTime(0,now+1.5);
+      clearTimeout(theme.stop);theme.stop=setTimeout(()=>{if(!themeActive())theme.el.pause();},1600);
+    }
+  }
+
   // ---- ambience: wind always, water near rivers and seas, birds in the story ----
   function startAmbient(){
     const length=ctx.sampleRate*4,buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);
@@ -160,7 +188,7 @@ const gameAudio=(()=>{
   // ---- music: a sequencer on a 16th-note grid, scheduled a little ahead of time ----
   function setMood(next,level=0){
     if(!moods[next])return;
-    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();}
+    if(next!==mood){mood=next;seq.phrase=[];seq.bar=0;applyScene();applyTheme();}
     intensity=Math.max(0,Math.min(1,level));
   }
   function note(degree,octave=0){
@@ -204,6 +232,7 @@ const gameAudio=(()=>{
     }
   }
   function tickMusic(when,beat){
+    if(themeActive()){seq.step++;return;}
     const step=seq.step%16;
     drums(step,when);
     if(mood==='battle'){
@@ -246,6 +275,6 @@ const gameAudio=(()=>{
   }
   // Story calls by its own names.
   function play(kind,point){return sfx({chapter:'victory',build:'built'}[kind]||kind,point);}
-  return {init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
-    state:()=>({context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
+  return {files:()=>[...names,'theme'].map(name=>'assets/audio/'+name+'.mp3'),init,levels,play,sfx,setMood,setScene,setView:fn=>{view=fn;},toggleMute,setMuted,bindControls,
+    state:()=>({theme:theme?{playing:!theme.el.paused,time:theme.el.currentTime,gain:theme.gain.gain.value}:null,context:ctx?.state||'none',loaded:buffers.size,total:names.length,muted:prefs.muted,mood,intensity,voices,prefs:{...prefs}})};
 })();
