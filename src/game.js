@@ -138,6 +138,9 @@ const stockKeys
 const stockIcons = ['◆','▰','✿','⬟'];
 const stockColors = ['#efbc59','#d0a075','#f49b86','#b4cbd9'];
 const iconShapes={
+  stone:'<path class="ink" d="M3 19l2-7 6-2 3 3-1 6z"/><path class="light" d="m11 10 5-4 5 3-1 7-6 3"/><path d="M5 12l6-2m3 3 6-4"/>',
+  water:'<path class="ink" d="M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/><path class="light" d="M9 15a3 3 0 0 0 3 3"/>',
+  seed:'<path class="ink" d="M12 21v-8"/><path class="light" d="M12 13c-1-4-4-6-8-6 0 4 3 6 8 6zm0 0c1-3 3-5 7-5 0 3-3 5-7 5z"/>',
   gold:'<path class="ink" d="m3 16 4-8 7-3 5 5 2 8-8 2z"/><path class="light" d="m7 8 7-3 5 5-7 3z"/><path d="m12 13 1 7m6-10 2 8"/>',
   wood:'<path class="ink" d="m4 10 11-5c5-2 8 2 5 6L9 17z"/><ellipse class="light" cx="7" cy="14" rx="4" ry="4"/><path d="m10 10 8-4M6 13l2 1-1 2"/>',
   food:'<path class="ink" d="M6 19c1-3 4-6 9-12l3-2-1 5c-2 5-5 8-11 9z"/><path d="m6 21 9-12m-5 7-2-5m5 2 4-1m-3-1-1-5"/>',
@@ -2554,6 +2557,9 @@ const historyMode=(()=>{
   const ground=document.createElement('canvas');ground.width=W;ground.height=H;
   const land=ground.getContext('2d');
   let h=null,unlocked=read(progressKey,0),intro=false,mode='',selected=[],drag=null,pointer=null,last=0,stamp=0,stockMarkup='';
+  // Each story resource has its own picture: era art where one fits, otherwise a line icon.
+  const resourceArt={grain:art.icon(0,'resource'),clay:art.icon(3,'craft'),oil:art.icon(4,'resource')};
+  const resourceIcon=k=>resourceArt[k]?'<span class="age-art hist-res-art" aria-hidden="true" style="'+artStyle(resourceArt[k])+'"></span>':iconMarkup(iconShapes[k]?k:'food');
   // One portrait per family, used by both the map figure and the selection card.
   const familyPortrait=['farmer','artisan','farmer','courier'];
   const familyRole=id=>familyPortrait[Number(String(id).slice(1))]||'farmer';
@@ -3086,7 +3092,7 @@ const historyMode=(()=>{
     if(!(h.chapter===0 && h.valley && h.valley.phase!=='settled')){
       $('hist-objective').textContent=title;$('hist-progress').textContent=detail;
     }
-    const stock=Object.entries(h.stock).map(([k,v])=>'<span class="hist-stock-item">'+(k==='seed'?'<span aria-hidden="true">🌱</span>':stockKeys.includes(k)?iconMarkup(k):'<span class="age-art hist-res-art" aria-hidden="true" style="'+artStyle(art.icon(h.chapter,'resource'))+'"></span>')+resources[k]+' <b>'+Math.floor(v)+'</b></span>').join('');
+    const stock=Object.entries(h.stock).map(([k,v])=>'<span class="hist-stock-item" data-resource="'+k+'">'+resourceIcon(k)+resources[k]+' <b>'+Math.floor(v)+'</b></span>').join('');
     if(stock!==stockMarkup){$('hist-stock').innerHTML=stock;stockMarkup=stock;}
     $('hist-time').textContent=Math.floor(h.time/60)+':'+String(Math.floor(h.time%60)).padStart(2,'0')+(h.deadline?' / '+Math.floor(h.deadline/60)+':'+String(h.deadline%60).padStart(2,'0'):'');
     $('hist-speed').textContent=h.speed+'×';$('hist-pause').textContent=h.paused?'استئناف':'إيقاف';

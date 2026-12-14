@@ -854,3 +854,18 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(game.free.recruits.filter(j=>j.kind==='leader').length===1,'AI keeps one leader');
   freeOptions=null;
 }
+{
+  const markup={};
+  for(let chapter=0;chapter<6;chapter++){
+    historyMode.open(chapter);const h=historyMode.debug();h.update();
+    for(const k of Object.keys(h.h.stock)){
+      const html=$('hist-stock').innerHTML;
+      const item=html.split('data-resource="'+k+'"')[1].split('</span>')[0]+html.split('data-resource="'+k+'"')[1].split('</span>')[1];
+      markup[k]=markup[k]||item;
+    }
+    historyMode.close();
+  }
+  assert(markup.grain.includes('settlement-resource')&&markup.oil.includes('greece-resource')&&markup.clay.includes('babylon-craft'),'grain, oil and clay show their own art');
+  assert(['stone','water','seed'].every(k=>markup[k].includes('<svg')&&!markup[k].includes('resource.jpg')),'stone, water and seeds get their own line icons');
+  assert(new Set(['stone','water','seed','grain','clay','oil'].map(k=>markup[k])).size===6,'no two story resources share an icon');
+}
