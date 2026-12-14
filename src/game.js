@@ -10,6 +10,7 @@ const assetVersion=(document.currentScript?.src?.match(/[?&]v=([\w.-]+)/)||[])[1
 const stamp=path=>assetVersion&&assetVersion!=='dev'?path+'?v='+assetVersion:path;
 const eraArt=['settlement','egypt','assyria','babylon','greece','rome'];
 // iconKinds and portraitRoles list the expected files; the tests check each one exists.
+/* exported iconKinds, portraitRoles */
 const iconKinds=['resource','craft','architecture','authority'];
 const portraitRoles=['farmer','artisan','courier','warrior','leader'];
 const art={
@@ -691,6 +692,7 @@ let unlockedChapter=0;
 try{if(localStorage.getItem('rise-of-powers-campaign')==='1') unlockedChapter=1;}catch{}
 let game, selection, drag, orderMode, placement, hoverPoint, fit=1, offsetX=0, offsetY=0, ratio=1;
 const camera={zoom:1,x:WIDTH/2,y:HEIGHT/2,width:WIDTH,height:HEIGHT};
+gameAudio.setView(()=>({x:camera.x,y:camera.y,w:camera.width/fit,h:camera.height/fit}));
 let portraitIcon,patrolStart;
 function spawn(kind,team,x,y){
   const spec=kind==='convoy'?convoyStats:types[kind];
@@ -705,9 +707,11 @@ function openMenu(){
   const fresh=!matchStarted;
   $('chronicle').classList.toggle('fresh',fresh);
   $('continue-current').hidden=fresh||Boolean(game.result);
+  if(fresh){gameAudio.setMood('menu');gameAudio.setScene({});}
   if(!$('chronicle').open) $('chronicle').showModal();
 }
 function reset(chapter=0){
+  combatHeat=0;gameAudio.setMood('battle');gameAudio.setScene({water:'river'});
   if(booted) matchStarted=true;
   const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
@@ -921,6 +925,7 @@ function trade(){
   if(game.free&&quote.receive==='gold') game.free.playerTrade+=quote.amount;
   game.market[action]=game.market[action].filter(time=>game.time-time<22);
   game.market[action].push(game.time);
+  gameAudio.sfx('coins');
   notice('استلمت '+quote.amount+' '+labels[quote.receive]+' من السوق.');
 }
 function researchSpec(key){
@@ -961,6 +966,7 @@ function tickResearch(dt){
   if(job.key==='age-up') game.age++;
   else game.upgrades[job.key]=true;
   if(job.key==='legions') for(const u of game.units) if(u.team===0&&u.hp>0&&isSoldier(u)){u.max=Math.round(u.max*1.2);u.hp=Math.round(u.hp*1.2);}
+  gameAudio.sfx(job.key==='age-up'?'age':'research');
   notice('اكتمل البحث · '+job.spec.name);
 }
 function decreeBlocker(key){
@@ -1111,6 +1117,7 @@ function commandAt(point,append=false){
   }
   const units=selection.filter(u=>u.unit && u.kind!=='convoy' && u.hp>0);
   if(!units.length){notice('اختار عمال أو جنود الأول.');return;}
+  gameAudio.sfx('order');
   const enemy=hitAt(point,1);
   const resource=resourceSites().find(n=>game.visibility.seen[fogIndex(n)] && (distance(n,point)<31 || distance({x:n.x,y:n.y-17},point)<27));
   const site=game.buildings.find(b=>b.team===0 && b.hp>0 && b.progress<1 && distance(b,point)<b.radius+8);
@@ -1178,6 +1185,8 @@ function strike(source,target,damage,ranged){
   target.hit=.22;
   if(wasAlive && target.hp===0) game.wrecks.push({x:target.x,y:target.y,kind:target.kind,team:target.team,unit:target.unit,time:target.unit?1.4:3.2});
   const heavy=source.kind==='catapult';
+  if(gameAudio.sfx(heavy?'boulder':ranged?'arrow':'clash',heavy||!ranged?target:source)) combatHeat=Math.min(1,combatHeat+.05);
+  if(wasAlive && target.hp===0) gameAudio.sfx(target.unit?'fall':'collapse',target);
   if(ranged) game.shots.push({x:source.x,y:source.y-(source.unit?13:52),tx:target.x,ty:target.y-(target.unit?10:15),time:heavy?.42:.24,length:heavy?.42:.24,heavy});
   game.impacts.push({x:target.x,y:target.y-(target.unit?9:13),time:.35,delay:ranged?(heavy?.36:.21):0,heavy});
 }
@@ -1220,6 +1229,7 @@ function gather(unit,command,dt){
       const delivered=Math.round(command.load);
       const stock=unit.team===1&&game.free?game.free.enemyStock:game.stock;
       stock[node.kind]+=delivered+(unit.team===1&&node.kind==='food'?civBonus('farm',1):0);
+      if(unit.team===0) gameAudio.sfx('deposit',unit);
       if(unit.team===0) game.scenario.delivered[node.kind]+=delivered;
       command.load=0;command.returning=false;command.dropoff=null;
       if(unit.orders?.length){unit.command=null;return;}
@@ -1313,12 +1323,12 @@ function tendConvoy(unit,dt){
     }
   }
 }
+// Fights the player can hear raise the music; it settles again over a few seconds.
+let combatHeat=0;
 function tick(dt){
-
-
-
-
   game.time+=dt;
+  combatHeat*=Math.exp(-dt/6);
+  if(!game.result) gameAudio.setMood('battle',combatHeat);
   tickResearch(dt);
   if(game.free){tickFree(dt);completeFreeTraining(dt);}
   const activeCamps=new Set();
@@ -1345,6 +1355,7 @@ function tick(dt){
     const ground=snapToGround(spot);
     const recruit=spawn(job.kind,0,ground.x,ground.y);
     game.scenario.trained[job.kind]=(game.scenario.trained[job.kind]||0)+1;
+    gameAudio.sfx('trained',recruit);
     if(job.resource) startWorkerJob(recruit,job.resource);
     else if(producer.rally) recruit.command={action:'move',target:{...producer.rally}};
   }
@@ -1376,6 +1387,7 @@ function tick(dt){
     const convoy=game.chapter===1 && game.units.find(u=>u.kind==='convoy'&&u.hp>0&&!u.delivered);
     const project=game.free&&game.buildings.find(b=>b.kind==='project'&&b.team===0&&b.hp>0&&game.units.some(u=>u.team===1&&u.hp>0&&distance(u,b)<225));
     const target=convoy || project || building(0,'keep');
+    gameAudio.sfx('alarm');
     const raiders=game.units.filter(u=>u.team===1&&u.hp>0&&!u.raiding && isSoldier(u)).slice(0,game.free?difficulty[game.free.config.level].raid:game.scenario.step>=5?4:3);
     raiders.forEach(u=>{u.raiding=true;u.command={action:'attack',target};});
     if(raiders.length) notice(convoy?'قوات الراية الحمرا بتطارد القافلة!':'قوات الراية الحمرا بتتحرك ناحية المعبر!');
@@ -1400,6 +1412,7 @@ function tick(dt){
       }
       else if(move(unit,buildSpot(unit,site),dt,site.kind==='bridge'?16:site.radius+5)){
         unit.workPose='hammer';
+        if(unit.team===0&&game.time>=(unit.knockAt||0)){unit.knockAt=game.time+.55+Math.random()*.3;gameAudio.sfx('hammer',unit);}
         const speed=unit.team===0?1+civBonus('construction')+(game.age>=5?.2:0):1+civBonus('construction',1);
         const gain=Math.min(1-site.progress,dt*speed/structures[site.kind].time);
         site.progress+=gain;
@@ -1411,7 +1424,7 @@ function tick(dt){
           site.cooldown=site.kind==='farm'?8:0;
           if(unit.work) harvest(unit,unit.work);
           else unit.command=null;
-          if(unit.team===0) notice(labels[site.kind]+' جاهز.');
+          if(unit.team===0){notice(labels[site.kind]+' جاهز.');gameAudio.sfx('built',site);}
         }
       }
       continue;
@@ -1509,6 +1522,7 @@ function tick(dt){
   }
   if(won||lost){
     game.result=won&&lost?'تعادل':won?'انتصار الراية الزرقا':'سقوط الراية الزرقا';
+    gameAudio.sfx(won&&!lost?'victory':'defeat');gameAudio.setMood('menu');
     const recruits=Object.values(game.scenario.trained).reduce((sum,count)=>sum+count,0);
     $('report-title').textContent=game.result;
     if(won && !lost && !game.free && game.chapter===0){
@@ -2795,6 +2809,7 @@ map.addEventListener('pointerup',event=>{
     picked=target?[target]:[];
   }
   selection=add?[...new Set([...selection,...picked])]:picked;
+  if(picked.length) gameAudio.sfx('select');
   updateUI();
 });
 map.addEventListener('contextmenu',event=>{event.preventDefault();if(placement || orderMode==='advance' || orderMode==='patrol'){placement=null;orderMode=null;patrolStart=null;updateUI();return;}commandAt(pointAt(event),event.shiftKey);});
@@ -3020,7 +3035,7 @@ const historyMode=(()=>{
     record.paused=false;
     return record;
   }
-  function sound(kind){ if(typeof gameAudio!=='undefined') gameAudio.play(kind); }
+  function sound(kind,point){ if(typeof gameAudio!=='undefined') gameAudio.play(kind,point); }
   function alert(message){h.message=message;h.messageUntil=h.time+5;}
   function init(chapter){
     const p=chapters[chapter];
@@ -3042,6 +3057,7 @@ const historyMode=(()=>{
     }
     h=resume?restore():init(chapter);
     if(!h) return false;
+    gameAudio.setMood('story');gameAudio.setScene({water:data().water,birds:true});
     screen.hidden=false;document.body.classList.add('historical');
     if($('chronicle').open) $('chronicle').close();
     selected=[];drag=null;mode='';pointer=null;last=0;stamp=0;stockMarkup='';zoom=1;center={x:W/2,y:H/2};intro=!resume&&!terminal();
@@ -3403,6 +3419,7 @@ const historyMode=(()=>{
     const work=h.units.filter(u=>selected.includes(u.id));
     if(!work.length){alert('اختار عامل الأول.');return;}
     if(!found&&onWater(point)){alert('المكان جوّه المية. اختار أرض أو استخدم المرسى لنقل الشحنة.');return;}
+    sound('order');
     work.forEach((u,i)=>{
       const plan=found?{action:'collect',node:found.id,load:0,phase:'out'}:{action:'move',x:point.x+(i%2)*13,y:point.y+Math.floor(i/2)*13};
       if(append && u.command){(u.orders??=[]).push(plan);return;}
@@ -3973,46 +3990,6 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
 })();
 
 
-const gameAudio=(()=>{
-  let context,ambientGain,toneGain,musicGain;
-  function init(){
-    const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio)return;
-    if(!context){
-      context=new Audio();
-      toneGain=context.createGain();toneGain.connect(context.destination);
-      ambientGain=context.createGain();ambientGain.connect(context.destination);
-      musicGain=context.createGain();musicGain.connect(context.destination);
-      for(const pitch of [130.81,196,261.63]){
-        const note=context.createOscillator();note.type='sine';note.frequency.value=pitch;note.connect(musicGain);note.start();
-      }
-      const buffer=context.createBuffer(1,context.sampleRate*2,context.sampleRate),data=buffer.getChannelData(0);
-      let previous=0;
-      for(let i=0;i<data.length;i++){previous=(Math.random()-.5)*.018+previous*.975;data[i]=previous;}
-      const wind=context.createBufferSource();wind.buffer=buffer;wind.loop=true;wind.connect(ambientGain);wind.start();
-    }
-    if(context.state==='suspended')context.resume().catch(()=>{});
-    levels();
-  }
-  function levels(){
-    if(!context)return;
-    toneGain.gain.value=Number($('effects-volume').value||0)/100;
-    ambientGain.gain.value=Number($('ambient-volume').value||0)/145;
-    musicGain.gain.value=Number($('music-volume').value||0)*.00014;
-  }
-  function play(type){
-    if(!context||context.state!=='running')return;
-    const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;
-    const base={select:398,deposit:474,build:318,alarm:145,chapter:528}[type];
-    if(!base)return;
-    oscillator.type=type==='alarm'?'triangle':'sine';
-    oscillator.frequency.setValueAtTime(base,now);
-    oscillator.frequency.exponentialRampToValueAtTime(base*(type==='alarm'?.6:1.5),now+.18);
-    gain.gain.setValueAtTime(.018,now);gain.gain.exponentialRampToValueAtTime(.001,now+.24);
-    oscillator.connect(gain);gain.connect(toneGain);oscillator.start();oscillator.stop(now+.25);
-  }
-  return {init,levels,play};
-})();
 const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب 72 ذهب من البيع في السوق',project:'كمّل المشروع الحضاري قبل الخصم'};
 // interval: economy/trade step. think: military decisions. ratio: attack only when the wave is this much stronger than the defence.
 const difficulty={
@@ -4118,7 +4095,7 @@ function configureMenu(){
     gameAudio.init();$('chronicle').close();reset(0);
   };
   $('free-resume').onclick=loadFree;
-  $('effects-volume').oninput=gameAudio.levels;$('ambient-volume').oninput=gameAudio.levels;$('music-volume').oninput=gameAudio.levels;
+  gameAudio.bindControls();
   $('save-free').onclick=saveFree;
   $('free-speed').onclick=()=>{if(game.free){game.free.speed=game.free.speed===1?2:1;updateUI();}};
 }
@@ -4283,6 +4260,7 @@ function aiWave(soldiers){
   ai.harass=best.target.kind==='keep'?0:(ai.harass||0)+1;
   ai.wave={members:available,target:best.target,start:power};
   ai.waves++;
+  gameAudio.sfx('alarm');
   notice(best.kind==='economy'?'قوات الراية الحمرا بتغير على عمالك!':'قوات الراية الحمرا بتتحرك ناحية '+(labels[best.target.kind]||'مواقعك')+'!');
 }
 function tickFree(dt){

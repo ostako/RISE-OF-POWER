@@ -33,7 +33,7 @@
 <div class="age-display" dir="rtl"><span id="current-age-art" class="age-art" aria-hidden="true"></span><span id="age-name"></span><progress id="research-progress" max="1" value="0" aria-label="تقدّم البحث" hidden></progress><small id="research-status"></small></div>
 <div class="population" dir="rtl"><span id="population-icon" aria-hidden="true"></span><div><span>السكان</span><b id="population-count"></b><small id="population-queued"></small></div></div>
 <div class="tally" dir="rtl" role="group" aria-label="عدد الوحدات والمزارع" id="tally"></div>
-<div class="tools" dir="rtl"><button id="show-counts">العدادات</button><button id="save-free" hidden>حفظ</button><button id="free-speed" hidden>1×</button><select id="campaign-chapter" aria-label="فصل الحملة"><option value="0">1 · معبر السرو</option><option id="escort-option" value="1">2 · طريق القافلة</option></select><button id="open-chronicle">سِفر الزمان</button><button id="pause">إيقاف مؤقت</button><button id="help">طريقة اللعب</button><button id="new">مباراة جديدة</button></div>
+<div class="tools" dir="rtl"><button id="mute" class="mute" aria-pressed="false" aria-label="اكتم الصوت" title="الصوت">🔊</button><button id="show-counts">العدادات</button><button id="save-free" hidden>حفظ</button><button id="free-speed" hidden>1×</button><select id="campaign-chapter" aria-label="فصل الحملة"><option value="0">1 · معبر السرو</option><option id="escort-option" value="1">2 · طريق القافلة</option></select><button id="open-chronicle">سِفر الزمان</button><button id="pause">إيقاف مؤقت</button><button id="help">طريقة اللعب</button><button id="new">مباراة جديدة</button></div>
 </header>
 <main>
 <section class="field" aria-label="ساحة المعركة">
@@ -81,7 +81,7 @@
     <div><strong id="hist-title"></strong><small id="hist-date"></small></div>
     <div id="hist-stock" aria-label="الموارد"></div>
     <span id="hist-time" dir="ltr"></span>
-    <button id="hist-speed" title="السرعة">1×</button><button id="hist-pause" title="Space">إيقاف</button><button id="hist-save">حفظ</button>
+    <button id="hist-mute" class="mute" aria-pressed="false" aria-label="اكتم الصوت" title="الصوت">🔊</button><button id="hist-speed" title="السرعة">1×</button><button id="hist-pause" title="Space">إيقاف</button><button id="hist-save">حفظ</button>
   </header>
   <div class="hist-map">
     <canvas id="hist-canvas" aria-label="خريطة الفصل. اضغط للتحديد أو اختار أمر بالضغط."></canvas>
@@ -132,9 +132,11 @@
   <p id="free-rule"></p><p id="free-menu-status" role="status"></p><button id="free-start" class="primary">ابدأ المواجهة</button><button id="free-resume">حمّل مباراة محفوظة</button>
 </section>
 <section class="menu-pane" id="settings-pane" hidden>
-  <label>المؤثرات <input type="range" id="effects-volume" min="0" max="100" value="55"></label>
-  <label>الموسيقى <input type="range" id="music-volume" min="0" max="100" value="15"></label>
-      <label>صوت البيئة <input type="range" id="ambient-volume" min="0" max="100" value="35"></label>
+  <button id="menu-mute" class="mute" aria-pressed="false">🔊 الصوت شغّال · اكتمه</button>
+  <label>الصوت العام <input type="range" id="master-volume" min="0" max="100" value="80"></label>
+  <label>المؤثرات <input type="range" id="effects-volume" min="0" max="100" value="75"></label>
+  <label>الموسيقى <input type="range" id="music-volume" min="0" max="100" value="45"></label>
+  <label>صوت البيئة <input type="range" id="ambient-volume" min="0" max="100" value="40"></label>
   <p class="settings-note">تقدّمك محفوظ في المتصفح ده بس. لو مسحت بيانات المتصفح أو لعبت من جهاز تاني، هتبدأ من الأول.</p>
   <button id="reset-progress">امسح تقدّمي وابدأ من الأول</button>
 </section>
@@ -171,6 +173,6 @@
   <p>الشاشة دي صغيرة على الخريطة والأوامر. العبها من كمبيوتر أو لابتوب عشان تشوف كل حاجة.</p>
   <form method="dialog"><button class="primary">كمّل على أي حال</button></form>
 </dialog>
-<script src="src/terrain-data.js?v=dev"></script><script src="src/game.js?v=dev"></script>
+<script src="src/terrain-data.js?v=dev"></script><script src="src/audio.js?v=dev"></script><script src="src/game.js?v=dev"></script>
 </body>
 </html>

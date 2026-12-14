@@ -983,3 +983,30 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
 {
   assert(!/[٠-٩]/.test(Object.values(civilizations).map(c=>c.perk).join('')+Object.values(upgrades).map(u=>u.description).join('')),'numbers use one set of digits');
 }
+{
+  // Sound: every game event asks the audio engine for its effect, and settings persist.
+  const heard=[],moods=[];
+  const sfx=gameAudio.sfx,setMood=gameAudio.setMood;
+  gameAudio.sfx=(type,point)=>{heard.push(type);return true;};
+  gameAudio.setMood=(mood)=>{moods.push(mood);};
+  freeOptions={player:'rome',enemy:'egypt',map:'green',win:'keep',level:'normal'};seed=7;reset(0);
+  assert(moods.at(-1)==='battle','a match switches the music to battle');
+  const mine=game.units.find(u=>u.team===0&&u.kind==='worker'),foe=spawn('guard',1,mine.x+10,mine.y);
+  strike(foe,mine,1,false);assert(heard.at(-1)==='clash','melee hits clash');
+  strike(foe,mine,999,false);assert(heard.includes('fall'),'a falling unit is heard');
+  const archer=spawn('guard',0,foe.x+40,foe.y);strike(archer,foe,1,true);assert(heard.at(-1)==='arrow','ranged shots whistle');
+  const stable=building(1,'stable');strike(archer,stable,9999,true);assert(heard.includes('collapse'),'a destroyed building collapses');
+  heard.length=0;game.stock.wood+=200;game.age=1;game.buildings.push({kind:'market',team:0,x:300,y:300,hp:220,max:220,radius:29,progress:1,cooldown:0,hit:0});
+  $('market-action').value='sellWood';trade();assert(heard.includes('coins'),'trading clinks coins');
+  game.research={key:'storage',spec:upgrades.storage,left:.01};tickResearch(.1);assert(heard.includes('research'),'finished research rings a bell');
+  game.research={key:'age-up',spec:ages[2],left:.01};tickResearch(.1);assert(heard.includes('age'),'a new age sounds the horn');
+  const worker=game.units.find(u=>u.team===0&&u.kind==='worker'&&u.hp>0);
+  click(worker.x,worker.y-8);assert(heard.includes('select'),'selecting units answers');
+  right(worker.x+60,worker.y);assert(heard.includes('order'),'orders are acknowledged');
+  building(1,'keep').hp=0;step(.2);assert(heard.includes('victory')&&moods.at(-1)==='menu','victory fanfare ends the battle music');
+  moods.length=0;historyMode.open(1);assert(moods.at(-1)==='story','the story has its own music');historyMode.close();
+  gameAudio.sfx=sfx;gameAudio.setMood=setMood;
+  gameAudio.setMuted(true);
+  assert(JSON.parse(localStorage.getItem('rise-of-power-audio-v1')).muted===true&&$('mute').attributes['aria-pressed']==='true','mute is remembered and shown');
+  gameAudio.setMuted(false);
+}
