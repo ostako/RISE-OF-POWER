@@ -983,6 +983,57 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
 {
   assert(!/[٠-٩]/.test(Object.values(civilizations).map(c=>c.perk).join('')+Object.values(upgrades).map(u=>u.description).join('')),'numbers use one set of digits');
 }
+
+// The same family stays on the same sheet row when it walks, works and returns.
+{
+  const calls=[],baskets=[],lines=[];
+  c.drawImage=(...args)=>calls.push(args);
+  c.ellipse=(...args)=>baskets.push(args);
+  c.lineTo=(...args)=>lines.push(args);
+  const image=document.getElementById('new-canvas');
+  Object.assign(image,{complete:true,naturalWidth:2432,naturalHeight:384});
+  historyMode.open(0);
+  const d=historyMode.debug();
+  d.finishIntro();d.finishIntro();
+  const u=d.h.units[1];
+  function pose(){
+    calls.length=0;baskets.length=0;
+    d.drawUnitOnMap(u);
+    return calls[0]?.slice(1,3).map(n=>n/128).join();
+  }
+  assert(pose()==='16,1','idle story artisan uses the standing frame on row 1');
+  for(const [i,era] of eraArt.entries()){
+    const path=art.motion(i);
+    assert(path.endsWith('/motion/'+era+'.webp')&&fileExists(path)&&imageSize(path)==='2432x384','valid 19 by 3 animation sheet for '+era);
+  }
+  d.select([u.id]);d.order({x:340,y:231});
+  const walk=new Set(),work=new Set();
+  for(let i=0;i<300;i++){
+    d.tick(1/60);
+    if(u.command?.phase==='back')break;
+    const [frame,row]=pose().split(',').map(Number);
+    if(row!==1)throw Error('worker changed identity');
+    (frame<16?walk:work).add(frame);
+  }
+  assert(walk.size===16&&work.size===3,'all sixteen walk frames and three work frames play during collection');
+  d.tick(1/60);
+  assert(u.command.phase==='back'&&pose().endsWith(',1')&&baskets.length>1,'returning worker keeps row and shows a load');
+  function wheat(){
+    lines.length=0;d.drawSite({kind:'grain',x:340,y:231,id:'n0',label:'grain'});
+    return JSON.stringify(lines);
+  }
+  const first=wheat();
+  d.tick(.05);
+  assert(first!==wheat(),'wheat moves with simulation time');
+  d.h.paused=true;
+  const frozen=wheat(),frame=pose();
+  d.tick(.05);
+  assert(frozen===wheat()&&pose()===frame,'pause freezes field and worker');
+  image.naturalWidth=0;
+  assert(!pose()&&baskets.length>1,'missing sheet still draws the worker and its load');
+  delete c.drawImage;delete c.ellipse;delete c.lineTo;
+  historyMode.close();
+}
 {
   // Sound: every game event asks the audio engine for its effect, and settings persist.
   const heard=[],moods=[];

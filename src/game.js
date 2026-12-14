@@ -19,6 +19,7 @@ const art={
   civilization:key=>stamp(artRoot+'covers/'+key+'.jpg'),
   icon:(era,kind)=>stamp(artRoot+'icons/'+eraArt[clampEra(era)]+'-'+kind+'.jpg'),
   portrait:(era,role)=>stamp(artRoot+'portraits/'+eraArt[clampEra(era)]+'-'+role+'.png'),
+  motion:era=>stamp(artRoot+'motion/'+eraArt[clampEra(era)]+'.webp'),
   resource:key=>stamp(artRoot+'resources/'+key+'.png')
 };
 // Story resources with their own picture in assets/Rise-of-Power-Art/resources.
@@ -35,16 +36,6 @@ function portraitEra(age,civ){const c=civEraIndex(civ);return c&&age>0?c:age;}
 function clampEra(era){return Math.max(0,Math.min(eraArt.length-1,Math.floor(Number(era)||0)));}
 function cssUrl(path){return "url('"+path+"')";}
 function artStyle(path){return 'background-image:'+cssUrl(path);}
-const portraitCache=new Map();
-function portraitImage(era,role){
-  const src=art.portrait(era,role);
-  if(!portraitCache.has(src)){
-    const img=document.createElement('img');
-    img.src=src;
-    portraitCache.set(src,img);
-  }
-  return portraitCache.get(src);
-}
 $('chronicle-art-style').textContent=[
   '.chronicle-hero{background-image:'+cssUrl(art.cover)+'}',
   '.hist-story-art[data-art=cover]{background-image:'+cssUrl(art.cover)+'}',
@@ -3057,6 +3048,7 @@ const historyMode=(()=>{
     }
     h=resume?restore():init(chapter);
     if(!h) return false;
+    storyMotionSheet(h.chapter);
     gameAudio.setMood('story');gameAudio.setScene({water:data().water,birds:true});
     screen.hidden=false;document.body.classList.add('historical');
     if($('chronicle').open) $('chronicle').close();
@@ -3248,10 +3240,19 @@ const historyMode=(()=>{
   function counter(key){return h.stock[key]||0;}
   function afford(cost){return Object.entries(cost).every(([k,v])=>counter(k)>=v);}
   function charge(cost){for(const [k,v] of Object.entries(cost))h.stock[k]-=v;}
+  // A full stride spans 32 world pixels, independent of frame rate and path turns.
+  function advanceStride(unit,dx,movement){
+    if(!(movement>0))return;
+    unit.moving=true;
+    if(Math.abs(dx)>movement*.08)unit.facing=Math.sign(dx);
+    unit.walk=((unit.walk||0)+movement/32)%1;
+  }
   function near(unit,point,dt,range){
     const d=distance(unit,point);
     if(d<=range)return true;
-    const movement=Math.min(d,68*dt);unit.x+=(point.x-unit.x)*movement/d;unit.y+=(point.y-unit.y)*movement/d;unit.walk+=movement/20;
+    const movement=Math.min(d,68*dt),dx=(point.x-unit.x)*movement/d;
+    unit.x+=dx;unit.y+=(point.y-unit.y)*movement/d;
+    advanceStride(unit,dx,movement);
     return false;
   }
   function onWater(point){
@@ -3447,11 +3448,14 @@ const historyMode=(()=>{
       return;
     }
     if(!move(u,node,dt,22)){u.status='رايح يجمع '+resources[node.kind];return;}
+    u.working=true;
+    if(Math.abs(node.x-u.x)>1)u.facing=Math.sign(node.x-u.x);
     u.status='بيجمع '+resources[node.kind];
     c.load=Math.min(6,c.load+dt*3);
-    if(c.load>=6){c.phase='back';u.status='راجع بالحمولة';}
+    if(c.load>=6){u.working=false;c.phase='back';u.status='راجع بالحمولة';}
   }
   function tend(u,dt){
+    u.moving=false;u.working=false;
     if(!u.command&&u.orders?.length)u.command=u.orders.shift();
     const c=u.command;
     if(!c){u.status='متاح';return;}
@@ -3461,6 +3465,8 @@ const historyMode=(()=>{
     if(!target||target.progress>=1){u.command=null;return;}
     if(!move(u,target,dt,24)){u.status='بينقل مواد البناء';return;}
     target.progress=Math.min(1,target.progress+dt/target.time);
+    u.working=target.progress<1;
+    if(Math.abs(target.x-u.x)>1)u.facing=Math.sign(target.x-u.x);
     u.status='بيبني '+target.label;
     if(target.progress>=1){sound('build');alert(target.label+' جاهز.');u.command=null;}
   }
@@ -3514,7 +3520,9 @@ const historyMode=(()=>{
     j.elapsed=Math.min(j.duration,j.elapsed+dt);
     const p=j.elapsed/j.duration*(j.route.length-1);
     const a=j.route[Math.floor(p)],b=j.route[Math.min(j.route.length-1,Math.floor(p)+1)];
-    j.x=a.x+(b.x-a.x)*(p%1);j.y=a.y+(b.y-a.y)*(p%1);
+    const x=a.x+(b.x-a.x)*(p%1),y=a.y+(b.y-a.y)*(p%1);
+    if(h.chapter===2)advanceStride(j,x-j.x,Math.hypot(x-j.x,y-j.y));
+    j.x=x;j.y=y;
     if(j.elapsed>=j.duration){
       h.journey=null;
       h.flags.shipments=(h.flags.shipments||0)+1;
@@ -3761,6 +3769,47 @@ function civic(c,x,y,large=false){
     view.strokeStyle='#20291e';view.lineWidth=3;view.strokeText(text,x,y);
     view.fillStyle=color;view.fillText(text,x,y);
   }
+  // Work progress drives both the painted pose and the nearby ears of grain.
+  function harvestBeat(unit){
+    return ((unit.command?.load||0)/2)%1;
+  }
+  function wheatStalk(x,y,height,growth,bend){
+    const length=height*growth,ripe=growth>.74;
+    const wind=reducedMotion?0:Math.sin(h.time*2.3-x*.064-y*.03)*.13+
+      Math.sin(h.time*.91-x*.023)*.09;
+    const sway=length*(wind+.07+bend),tipX=x+sway,tipY=y-length+Math.abs(sway)*.17;
+    line(view,[[x,y],[x+sway*.18,y-length*.5],[tipX,tipY]],ripe?'#b68c46':'#788249',1.15);
+    if(growth>.35){
+      line(view,[[x+sway*.1,y-length*.27],[x-2.6+sway*.22,y-length*.54]],ripe?'#bd9852':'#849655',.9);
+    }
+    if(ripe){
+      line(view,[[tipX-1.7,tipY+.5],[tipX,tipY+2],[tipX+1.5,tipY-1.8]],'#d6ac62',1.45);
+      line(view,[[tipX,tipY+1],[tipX+sway*.12,tipY-2.8]],'#f1d58a',1.35);
+    }
+  }
+  function drawGrainPatch(site){
+    const cutters=h.units.filter(u=>u.working && u.command?.node===site.id && u.command.phase!=='back');
+    for(let i=0;i<32;i++){
+      const x=site.x-24+rand(i,31)*48,y=site.y-7+Math.floor(i/8)*4+rand(i,21)*2;
+      let bend=0;
+      for(const u of cutters){
+        const reach=Math.max(0,1-Math.hypot(x-u.x,y-u.y)/25);
+        const beat=reducedMotion?0:Math.sin(Math.PI*harvestBeat(u))**4;
+        bend+=reach*beat*(site.x>=u.x?1:-1)*.85;
+      }
+      wheatStalk(x,y,8+rand(i,19)*9,1,bend);
+    }
+    if(reducedMotion)return;
+    for(const u of cutters){
+      const elapsed=(harvestBeat(u)-.48)*2.3;
+      if(elapsed<=0||elapsed>=1)continue;
+      const dx=site.x-u.x,dy=site.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
+      for(let i=0;i<3;i++){
+        const x=u.x+dx/d*14+(i-1)*elapsed*7,y=u.y+dy/d*14-8-8*Math.sin(elapsed*Math.PI)+elapsed*i;
+        ellipse(view,x,y,1.2*(1-elapsed),.65*(1-elapsed),'#edcb82');
+      }
+    }
+  }
   function drawSite(site){
     const {x,y,kind}=site;
     ellipse(view,x,y+1,27,11,'#3f4b344e');
@@ -3770,13 +3819,8 @@ if(!h.chapter && kind==='food'){
     ellipse(view,px,py-4,7,5,i%2?'#59613b':'#737c45');
     ellipse(view,px-2,py-6,1.7,1.6,'#be7652');
   }
-}else if(!h.chapter && kind==='grain'){
-  for(let i=0;i<32;i++){
-    const px=x-24+rand(i,31)*48,py=y-7+rand(i,21)*16;
-    const top=py-8-rand(i,19)*9;
-    line(view,[[px,py],[px+2,top]],'#a58244',1);
-    ellipse(view,px+2,top,1.4,3.1,'#e9cc79');
-  }
+}else if(kind==='grain'||(kind==='food'&&[1,2,4].includes(h.chapter))){
+  drawGrainPatch(site);
 }else if(kind==='wood'){tree(view,x-13,y,.66,0);tree(view,x+10,y+4,.78,2);}
     else if(kind==='stone'||kind==='clay'){
       for(let i=0;i<5;i++){
@@ -3793,36 +3837,53 @@ if(!h.chapter && kind==='food'){
     }
     if(h.chapter || (pointer && distance(pointer,site)<45) || (!h.flags.firstGrain && kind==='grain')) caption(site.label,x,y+26);
   }
-  function drawUnitOnMap(u){
-    const moving=u.command&&(u.status?.includes('بيتحرك')||u.status?.includes('رايح')||u.status?.includes('بينقل')||u.status?.includes('بيحمل'));
-    const swing=moving?Math.sin(u.walk*Math.PI*2)*3:0;
-    ellipse(view,u.x+4,u.y+2,11,4,'#27362465');
-    if(selected.includes(u.id)){view.beginPath();view.ellipse(u.x,u.y+1,13,6,0,0,Math.PI*2);view.lineWidth=2;view.strokeStyle='#ffe099';view.stroke();}
-const carrying=u.command?.phase==='back' && u.command.load>0;
-const working=u.status?.startsWith('بيجمع') || u.status?.startsWith('بيبني');
-const figure=portraitImage(h.chapter,carrying?'farmer':working?'artisan':familyRole(u.id));
-if (figure.complete && figure.naturalWidth) {
-  const height=working?38:43, width=height*figure.naturalWidth/figure.naturalHeight;
-  const bob=reducedMotion?0:moving?Math.abs(swing)*.5:working?Math.sin(h.time*6)*.7:0;
-  view.drawImage(figure,u.x-width/2,u.y-height+bob,width,height);
-  if(carrying){
-    ellipse(view,u.x+9,u.y-14,5,4,'#885c34');
-    ellipse(view,u.x+9,u.y-16,4.6,1.8,'#e1bd75');
-    line(view,[[u.x+6,u.y-13],[u.x+12,u.y-13]],'#c29255',1);
-  }
-  return;
-}
-    const cloth=['#e0bd75','#946348','#9ea899','#578a88'][Number(u.id.slice(1))%4];
-    line(view,[[u.x-3,u.y-8],[u.x-3+swing,u.y]],'#4b3729',3);
-    line(view,[[u.x+3,u.y-8],[u.x+3-swing,u.y]],'#3b2e26',3);
-    poly(view,[[u.x-6,u.y-9],[u.x-5,u.y-21],[u.x+5,u.y-22],[u.x+7,u.y-9]],cloth,'#494437');
-    ellipse(view,u.x,u.y-25,4,4.5,'#d7a276');
-    line(view,[[u.x-4,u.y-27],[u.x+4,u.y-28]],data().theme==='seed'?'#795b3f':'#e4d1a2',2.4);
-    if(u.command?.phase==='back')ellipse(view,u.x-7,u.y-15,4,4,'#b68b52');
-    if(u.status?.startsWith('بيبني')||u.status?.startsWith('بيجمع')){
-      const tip=u.y-18+Math.sin(h.time*11+u.x)*5;
-      line(view,[[u.x+4,u.y-18],[u.x+11,tip]],'#e1bc87',1.7);line(view,[[u.x+8,tip-2],[u.x+13,tip+2]],'#ece0b9',1.9);
+  const walkFrames=16,cellSize=128;
+  const motionSheets=new Map();
+  function storyMotionSheet(chapter){
+    const src=art.motion(chapter);
+    if(!motionSheets.has(src)){
+      const image=document.createElement('img');
+      image.src=src;
+      motionSheets.set(src,image);
     }
+    return motionSheets.get(src);
+  }
+  function drawUnitOnMap(u){
+    ellipse(view,u.x+4,u.y+2,11,4,'#27362465');
+    if(u.id&&selected.includes(u.id)){
+      view.beginPath();view.ellipse(u.x,u.y+1,13,6,0,0,Math.PI*2);
+      view.lineWidth=2;view.strokeStyle='#ffe099';view.stroke();
+    }
+    const sheet=storyMotionSheet(h.chapter);
+    const role=u===h.journey?'courier':familyRole(u.id);
+    const row=role==='artisan'?1:role==='courier'?2:0;
+    let frame=walkFrames;
+    if(!reducedMotion){
+      if(u.moving)frame=Math.floor((u.walk||0)*walkFrames)%walkFrames;
+      else if(u.working&&u.command){
+        const phase=u.command.action==='collect'?harvestBeat(u):(h.time*1.5)%1;
+        frame+=[0,1,2,1][Math.floor(phase*4)];
+      }
+    }
+    view.save();
+    view.translate(u.x,u.y);
+    view.scale(u.facing===-1?-1:1,1);
+    if(sheet.complete&&sheet.naturalWidth===19*cellSize&&sheet.naturalHeight===3*cellSize){
+      view.drawImage(sheet,cellSize*frame,cellSize*row,cellSize,cellSize,-22,-43,44,44);
+    }else{
+      // Keep workers visible and selectable during a slow or failed image load.
+      const swing=frame<walkFrames?Math.sin(frame*Math.PI/8)*4:0;
+      line(view,[[-3,-12],[-3+swing,0]],'#4b3729',3);
+      line(view,[[3,-12],[3-swing,0]],'#3b2e26',3);
+      poly(view,[[-7,-10],[-5,-25],[5,-25],[7,-10]],['#e0bd75','#9ea899','#578a88'][row],'#494437');
+      ellipse(view,0,-29,4,4.5,'#d7a276');
+    }
+    if(u.command?.phase==='back'&&u.command.load>0){
+      ellipse(view,9,-14,5,4,'#885c34');
+      ellipse(view,9,-16,4.6,1.8,'#e1bd75');
+      line(view,[[6,-13],[12,-13]],'#c29255',1);
+    }
+    view.restore();
   }
   function frameShape(){
     const p=data();
@@ -3838,7 +3899,11 @@ if (figure.complete && figure.naturalWidth) {
       const [x,y]=p.landmark,f=h.flags;
       poly(view,[[x-41,y-2],[x-15,y-26],[x+45,y-9],[x+18,y+17]],'#9d724c','#e0b576');
       for(let n=0;n<25;n++){const xx=x-31+(n%8)*8,yy=y-12+Math.floor(n/8)*6;
-        line(view,[[xx,yy],[xx+4,yy+3]],'#694c34',1.15);if(f.harvestAt){const grown=clamp((h.time-(f.harvestAt-22))/22,.12,1);line(view,[[xx,yy],[xx-2,yy-10*grown]],grown>.8?'#ebc879':'#a1ad62',1.6);}
+        line(view,[[xx,yy],[xx+4,yy+3]],'#694c34',1.15);
+        if(f.harvestAt&&!f.harvested){
+          const grown=clamp((h.time-(f.harvestAt-22))/22,.12,1);
+          wheatStalk(xx,yy,11+rand(n,18)*3,grown,0);
+        }
       }
       caption(p.landmark[2],x,y+34);
       if(h.valley){
@@ -3884,7 +3949,7 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
       const j=h.journey;
       line(view,j.route.map(p=>[p.x,p.y]),'#f7da8961',1.6);
       const x=j.x,y=j.y;
-      if(h.chapter===2) drawUnitOnMap({id:'u3',x,y,walk:h.time});
+      if(h.chapter===2) drawUnitOnMap(j);
       else{
         poly(view,[[x-21,y-2],[x+22,y-2],[x+12,y+7],[x-15,y+7]],'#92633d','#493824');
         line(view,[[x,y+3],[x,y-28]],'#6c5135',2);
