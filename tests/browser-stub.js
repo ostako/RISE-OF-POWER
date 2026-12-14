@@ -12,7 +12,7 @@ const document = {body:{classList:{add(){},remove(){},toggle(){}}},
 };
 const window={devicePixelRatio:1,addEventListener(){}};
 const store=new Map();
-const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value)};
+const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
 const performance=
 {now:()=>0};
 const ResizeObserver=class{observe(){}};

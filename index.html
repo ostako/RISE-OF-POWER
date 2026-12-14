@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rise of Power | سِفر الزمان</title>
+<title>سِفر الزمان · Rise of Power</title>
+<meta name="description" content="لعبة استراتيجية عربية في المتصفح: ابنِ حضارتك من أول قرية لحد روما، وواجه خصوم بيفكروا، على خرايط مرسومة.">
+<meta name="theme-color" content="#211b14">
+<link rel="icon" type="image/png" href="assets/icon.png?v=dev">
 <link rel="stylesheet" href="src/game.css?v=dev"><style id="chronicle-art-style">
 
 </style>
@@ -25,12 +28,12 @@
 </head>
 <body>
 <header>
-<div class="brand"><span class="sigil" aria-hidden="true">⚑</span><div><h1>Rise of Power</h1><span class="sub" id="campaign-label">سيناريو معبر السرو</span><span class="sub" id="faction-label" hidden></span></div></div>
+<div class="brand"><span class="sigil" aria-hidden="true">⚑</span><div><h1>سِفر الزمان</h1><span class="sub" id="campaign-label">سيناريو معبر السرو</span><span class="sub" id="faction-label" hidden></span></div></div>
 <div class="stock" dir="rtl" aria-label="الموارد" id="stock"></div>
 <div class="age-display" dir="rtl"><span id="current-age-art" class="age-art" aria-hidden="true"></span><span id="age-name"></span><progress id="research-progress" max="1" value="0" aria-label="تقدّم البحث" hidden></progress><small id="research-status"></small></div>
 <div class="population" dir="rtl"><span id="population-icon" aria-hidden="true"></span><div><span>السكان</span><b id="population-count"></b><small id="population-queued"></small></div></div>
 <div class="tally" dir="rtl" role="group" aria-label="عدد الوحدات والمزارع" id="tally"></div>
-<div class="tools" dir="rtl"><button id="show-counts">العدادات</button><button id="save-free" hidden>حفظ</button><button id="free-speed" hidden>1×</button><select id="campaign-chapter" aria-label="فصل الحملة"><option value="0">١ · معبر السرو</option><option id="escort-option" value="1">٢ · طريق القافلة</option></select><button id="open-chronicle">سِفر الزمان</button><button id="pause">إيقاف مؤقت</button><button id="help">طريقة اللعب</button><button id="new">مباراة جديدة</button></div>
+<div class="tools" dir="rtl"><button id="show-counts">العدادات</button><button id="save-free" hidden>حفظ</button><button id="free-speed" hidden>1×</button><select id="campaign-chapter" aria-label="فصل الحملة"><option value="0">1 · معبر السرو</option><option id="escort-option" value="1">2 · طريق القافلة</option></select><button id="open-chronicle">سِفر الزمان</button><button id="pause">إيقاف مؤقت</button><button id="help">طريقة اللعب</button><button id="new">مباراة جديدة</button></div>
 </header>
 <main>
 <section class="field" aria-label="ساحة المعركة">
@@ -55,7 +58,7 @@
 <div class="selected"><div id="selection-portrait" class="selection-portrait" aria-hidden="true"></div><div class="selection-copy"><b id="selection"></b><span id="detail"></span><span id="waiting" hidden></span></div></div>
 <div class="commands"><button id="workers" title="W">اختار العمال</button><button id="army" title="A">اختار الجيش</button><button id="order" title="M">أمر بالضغط</button><button id="attack-move" title="G" aria-pressed="false">تحرّك وهاجم</button><button id="patrol" title="P" aria-pressed="false">دورية استطلاع</button><div class="roster"><label for="group">التشكيلة</label><select id="group"><option value="">اختار فئة</option><optgroup label="العمال"><option value="farmer">المزارعين</option><option value="carpenter">النجّارين</option><option value="smith">الحدّادين</option><option value="hunter">الصيّادين</option></optgroup><optgroup label="الجيش"><option value="scout">الكشّافين</option><option value="guard">المحاربين</option><option value="rider">الفرسان</option><option value="chariot">العربات الحربية</option><option value="catapult">المقاليع</option></optgroup></select></div></div>
 
-<nav class="dock-tabs" aria-label="أقسام الأوامر"><button id="show-build">البناء</button><button id="show-training">التدريب</button><button id="show-research">الأبحاث</button><button id="show-decrees">الحكم</button></nav><div class="build-tools" aria-label="البناء"><span class="toolbar-label">البناء</span><button id="farm" title="F">ابنِ مزرعة<small>٦٠ خشب · ٣ عمال · F</small></button><button id="tower" title="T">ابنِ برج<small>٨٥ خشب + ٣٥ حديد · T</small></button><button id="bridge" hidden>ابنِ جسر</button><button id="project" hidden>مشروع حضاري</button><button id="town">أسّس مدينة</button><button id="market">ابنِ سوق</button><button id="barracks">ابنِ معسكر مشاة</button><button id="stable">ابنِ إسطبل</button><button id="wagonWorks">ابنِ ورشة عربات</button><button id="siegeWorks">ابنِ ورشة مقاليع</button></div>
+<nav class="dock-tabs" aria-label="أقسام الأوامر"><button id="show-build">البناء</button><button id="show-training">التدريب</button><button id="show-research">الأبحاث</button><button id="show-decrees">الحكم</button></nav><div class="build-tools" aria-label="البناء"><span class="toolbar-label">البناء</span><button id="farm" title="F">ابنِ مزرعة<small>60 خشب · 3 عمال · F</small></button><button id="tower" title="T">ابنِ برج<small>85 خشب + 35 حديد · T</small></button><button id="bridge" hidden>ابنِ جسر</button><button id="project" hidden>مشروع حضاري</button><button id="town">أسّس مدينة</button><button id="market">ابنِ سوق</button><button id="barracks">ابنِ معسكر مشاة</button><button id="stable">ابنِ إسطبل</button><button id="wagonWorks">ابنِ ورشة عربات</button><button id="siegeWorks">ابنِ ورشة مقاليع</button></div>
 <div class="research-tools" aria-label="الأبحاث"><span class="toolbar-label">الأبحاث</span><button id="age-up">طوّر العصر</button><button id="storage">مخازن القوافل</button><button id="armor">دروع الصفوف</button><button id="weapons">سلاح مسنون</button><button id="roads">طرق ممهّدة</button><button id="walls">أسوار المدن</button><button id="legions">فيالق مدرّبة</button></div>
 <div class="decree-tools" aria-label="قرارات الحكم"><span class="toolbar-label">الحكم</span><button id="decree-tax">ضريبة الحصاد</button><button id="decree-fortify">تحصين عاجل</button><button id="decree-levy">نفير عام</button><button id="decree-truce">رسل الهدنة</button></div>
 <div class="market-tools" id="market-tools" aria-label="السوق" hidden>
@@ -66,8 +69,8 @@
 </div>
 <div class="training" aria-label="التدريب">
 <span class="toolbar-label">التدريب</span>
-<div class="worker-training"><label for="worker-job">شغل العامل الجديد</label><select id="worker-job"><option value="auto">توزيع تلقائي</option><option value="food">مزارع · أكل</option><option value="wood">نجّار · خشب</option><option value="iron">حدّاد · حديد</option><option value="gold">حدّاد · دهب</option><option value="hunt">صيّاد · أكل</option></select><button id="worker">درّب عامل<small>٤٠ أكل · Q</small></button></div>
-<button id="scout">درّب كشّاف</button><button id="guard" class="primary">درّب محارب<small>٥٥ أكل + ٢٥ حديد · E</small></button><button id="rider">درّب فارس<small>٦٥ أكل + ٣٥ دهب · R</small></button><button id="chariot">درّب عربة حربية<small>٧٥ خشب + ٤٥ حديد · C</small></button><button id="catapult">درّب مقلاع</button><button id="leader">درّب قائد</button><div id="queue" class="production"></div></div>
+<div class="worker-training"><label for="worker-job">شغل العامل الجديد</label><select id="worker-job"><option value="auto">توزيع تلقائي</option><option value="food">مزارع · أكل</option><option value="wood">نجّار · خشب</option><option value="iron">حدّاد · حديد</option><option value="gold">حدّاد · دهب</option><option value="hunt">صيّاد · أكل</option></select><button id="worker">درّب عامل<small>40 أكل · Q</small></button></div>
+<button id="scout">درّب كشّاف</button><button id="guard" class="primary">درّب محارب<small>55 أكل + 25 حديد · E</small></button><button id="rider">درّب فارس<small>65 أكل + 35 دهب · R</small></button><button id="chariot">درّب عربة حربية<small>75 خشب + 45 حديد · C</small></button><button id="catapult">درّب مقلاع</button><button id="leader">درّب قائد</button><div id="queue" class="production"></div></div>
 
 </section>
 </main>
@@ -110,9 +113,15 @@
   </header>
   <div class="chronicle-body">
 <nav class="main-actions" aria-label="القائمة الرئيسية">
-  <button id="menu-continue">متابعة الحكاية</button><button class="primary" id="menu-story">ابدأ الحكاية</button><button id="menu-free">مباراة حرة</button><button id="menu-record">سِجل الحضارات</button><button id="menu-settings">إعدادات</button>
+  <button id="menu-continue">متابعة الحكاية</button><button class="primary" id="menu-story">ابدأ الحكاية</button><button id="menu-battle">حملة المعبر</button><button id="menu-free">مباراة حرة</button><button id="menu-record">سِجل الحضارات</button><button id="menu-settings">إعدادات</button>
 </nav>
 <section class="menu-pane" id="timeline-pane"><strong>خط الحكاية التاريخية</strong><p>مشاهد متخيّلة في فترات تاريخية متداخلة.</p><div id="timeline-options"></div></section>
+<section class="menu-pane" id="battle-pane" hidden>
+  <h3>حملة معبر السرو</h3>
+  <p>معركتين في الوقت الحقيقي: تعدّي المعبر وتهد حصن الراية الحمرا، وبعدها تأمّن طريق القافلة.</p>
+  <p id="battle-civ"></p>
+  <button class="primary" id="start-chronicle">ابدأ حملة المعبر</button>
+</section>
 <section class="menu-pane" id="free-pane" hidden>
   <h3>مواجهة تخيّلية</h3>
   <label>حضارتك <select id="free-player"></select></label>
@@ -126,6 +135,8 @@
   <label>المؤثرات <input type="range" id="effects-volume" min="0" max="100" value="55"></label>
   <label>الموسيقى <input type="range" id="music-volume" min="0" max="100" value="15"></label>
       <label>صوت البيئة <input type="range" id="ambient-volume" min="0" max="100" value="35"></label>
+  <p class="settings-note">تقدّمك محفوظ في المتصفح ده بس. لو مسحت بيانات المتصفح أو لعبت من جهاز تاني، هتبدأ من الأول.</p>
+  <button id="reset-progress">امسح تقدّمي وابدأ من الأول</button>
 </section>
 <div id="civilization-pane" hidden><p id="registry-note"></p>
 <h3>الحضارات</h3>
@@ -134,17 +145,16 @@
     <ol id="chronicle-ages" class="chronicle-ages" aria-label="العصور الستة"></ol>
     <p id="chronicle-info" class="chronicle-info" aria-live="polite"></p></div>
     <div class="chronicle-actions">
-      <button class="primary" id="start-chronicle">العب معبر السرو</button>
-      <form method="dialog"><button id="continue-current">ارجع للماتش الحالي</button></form>
+      <form method="dialog"><button id="continue-current" hidden>ارجع للماتش الحالي</button></form>
     </div>
   </div>
 </dialog>
 <dialog id="guide" dir="rtl" aria-labelledby="guide-title">
 <h2 id="guide-title">معبر السرو</h2>
 <p id="guide-intro">إنت الراية الزرقا. خلّي عمالك يجمعوا موارد، وكوّن جيش يعدّي المعبر ويدمّر حصن الراية الحمرا.</p>
-<ul><li>دوس شمال على وحدة أو اسحب مربع حوالين مجموعة. استخدم Shift عشان تضيف للتحديد.</li><li>دوس يمين على الأرض للتحرك، على مورد للجمع بالعمال، أو على عدو للهجوم. تقدر تستخدم زر «أمر بالضغط» وبعده ضغطة شمال على الهدف.</li><li>اضغط W عشان تختار العمال وA عشان تختار الجيش. درّب وحدات بـ Q وE وR وC. Space بيوقف اللعب ويرجّعه.</li><li>العمال يودّوا حمولة الموارد لدار المدينة ويرجعوا يجمعوا تاني. المحاربين للقتال القريب، والفرسان أسرع في الحركة والهجوم، والعربات الحربية بتضرب من بعيد وبتتحمل ضرب أكتر. الحصن بيدافع عن نفسه.</li><li>اختار عامل واضغط «ابنِ مزرعة» أو «ابنِ برج»، وبعدها اختار مكان فاضي على ضفتك. المزرعة بتضيف ٨ أكل كل ٨ ثواني، والبرج بيدافع تلقائيًا. استخدم Shift مع الأمر عشان تضيفه بعد الأمر الحالي. لو العامل مشي من الموقع، وجّه عامل للمبنى تحت الإنشاء عشان يكمّله. العامل بيرجع لشغله بعد ما يخلّص البناء.</li><li>سيب جندي قريب من المعبر ٦ ثواني عشان تسيطر عليه. وجود جنود من الناحيتين بيوقف السيطرة. المعبر بيضيفلك ١٢ دهب كل ١٢ ثانية، ولو الخصم استولى عليه بيجيب تعزيزات أسرع.</li>
+<ul><li>دوس شمال على وحدة أو اسحب مربع حوالين مجموعة. استخدم Shift عشان تضيف للتحديد.</li><li>دوس يمين على الأرض للتحرك، على مورد للجمع بالعمال، أو على عدو للهجوم. تقدر تستخدم زر «أمر بالضغط» وبعده ضغطة شمال على الهدف.</li><li>اضغط W عشان تختار العمال وA عشان تختار الجيش. درّب وحدات بـ Q وE وR وC. Space بيوقف اللعب ويرجّعه.</li><li>العمال يودّوا حمولة الموارد لدار المدينة ويرجعوا يجمعوا تاني. المحاربين للقتال القريب، والفرسان أسرع في الحركة والهجوم، والعربات الحربية بتضرب من بعيد وبتتحمل ضرب أكتر. الحصن بيدافع عن نفسه.</li><li>اختار عامل واضغط «ابنِ مزرعة» أو «ابنِ برج»، وبعدها اختار مكان فاضي على ضفتك. المزرعة بتضيف 8 أكل كل 8 ثواني، والبرج بيدافع تلقائيًا. استخدم Shift مع الأمر عشان تضيفه بعد الأمر الحالي. لو العامل مشي من الموقع، وجّه عامل للمبنى تحت الإنشاء عشان يكمّله. العامل بيرجع لشغله بعد ما يخلّص البناء.</li><li>سيب جندي قريب من المعبر 6 ثواني عشان تسيطر عليه. وجود جنود من الناحيتين بيوقف السيطرة. المعبر بيضيفلك 12 دهب كل 12 ثانية، ولو الخصم استولى عليه بيجيب تعزيزات أسرع.</li>
 <li>اختار أي معسكر وأدّي أمر على الأرض عشان تحدد نقطة تجمع للوحدات اللي هتطلع منه.</li><li>اختار مهنة العامل قبل تدريبه. المزارع يشتغل في الحقول والمزارع، والصياد في مناطق الصيد، والنجار يجمع الخشب، والحداد يجمع الحديد أو الدهب. قائمة «التشكيلة» بتحدد كل أفراد أي مهنة أو فئة عسكرية.</li><li>كل موقع جمع فيه عدد محدود من أماكن الشغل. العامل الزيادة بيستنى لحد ما مكان يفضى، أو تخلص مزرعة جديدة لو شغله الأكل. مرّر المؤشر فوق المورد عشان تشوف عدد أماكن الشغل المستخدمة.</li><li>قرّب عامل من أي مبنى أزرق متضرر عشان يصلّحه تلقائيًا. علامة المطرقة فوق المبنى بتظهر طول فترة الإصلاح. العامل بيرجع لشغله بعد ما يخلص.</li><li>اختار جنود، واضغط «تحرّك وهاجم» أو G، وبعدها دوس على الوجهة. الجيش هيشتبك مع الأعداء في الطريق ويكمّل بعد الاشتباك.</li>
-<li>رمز المورد فوق العامل يعني إنه بيجمع. الساعة معناها مستني مكان، والمثلث للبناء، والمطرقة للإصلاح. مرّر المؤشر فوق العامل عشان تشوف حالته بالتفصيل.</li><li>العدّادات فوق الخريطة بتبيّن عدد وحداتك والمزارع المكتملة. الرقم الصغير بجانب عدّاد المزارع هو عدد المزارع تحت الإنشاء. قف بالمؤشر على أي زر عشان تشوف اسمه.</li><li>معسكر المشاة بيدرّب المحاربين، الإسطبل للفرسان، ورشة العربات للعربات الحربية، وورشة المقاليع للمقاليع. كل مبنى بيدرّب في طابور مستقل. المقلاع بطيء ومداه طويل وبيعمل ضرر إضافي للمباني.</li><li>بحث العصر يبدأ من البذرة الأولى ويمر بست عصور. بعد السيطرة على المعبر، يفتح عصر الحصون وورشة المقاليع. أبحاث المخازن والدروع اختيارية. طالما المعبر تحت سيطرتك، تقدر تبني أبراج ومعسكرات جوّه المنطقة المعلّمة على الضفة التانية.</li><li>قرّب الخريطة بالتمرير فوقها أو بأزرار العدسة، وحرّك الكاميرا بالأسهم. اضغط في الخريطة المصغّرة عشان تنتقل بسرعة لأي مكان.</li><li>بعد الانتصار في معبر السرو يفتح فصل «طريق القافلة». أمّن المعبر وقرّب جيشك من العربات عشان تتحرّك ناحية المخيم.</li><li>من مدن النهر تقدر تأسّس مدينة جديدة جوّه حدودك أو منطقة التوسّع بعد المعبر. كل مدينة مكتملة بتفتح دايرة بناء حواليها وبتزوّد سعة السكان ١٢. العمال بيسلّموا الموارد لأقرب دار مدينة، وتقدر تختار المدينة اللي عايز تدرّب العامل فيها.</li><li>من مدن النهر تقدر تبني سوق. السوق بيبدّل فائض الأكل والخشب بدهب وبيبيع حديد. سعر العملية بيتغيّر لو كررتها بسرعة وبيرجع تدريجيًا للسعر الأساسي.</li><li>المناطق اللي ما استكشفتهاش أغمق، والمناطق اللي زرتها بتفضل معالمها معروفة. وحدات الخصم بتظهر بس وهي قريبة من قواتك أو مبانيك. الكشّاف سريع وبيكشف مساحة أكبر، لكنه ما بيرفعش الراية على المعبر لوحده.</li><li>اختار كشّاف، واضغط «دورية استطلاع» أو P، وبعدها اختار نقطتين على الخريطة. هيكرّر الدوران بينهم لحد ما تدّيله أمر تاني.</li></ul>
+<li>رمز المورد فوق العامل يعني إنه بيجمع. الساعة معناها مستني مكان، والمثلث للبناء، والمطرقة للإصلاح. مرّر المؤشر فوق العامل عشان تشوف حالته بالتفصيل.</li><li>العدّادات فوق الخريطة بتبيّن عدد وحداتك والمزارع المكتملة. الرقم الصغير بجانب عدّاد المزارع هو عدد المزارع تحت الإنشاء. قف بالمؤشر على أي زر عشان تشوف اسمه.</li><li>معسكر المشاة بيدرّب المحاربين، الإسطبل للفرسان، ورشة العربات للعربات الحربية، وورشة المقاليع للمقاليع. كل مبنى بيدرّب في طابور مستقل. المقلاع بطيء ومداه طويل وبيعمل ضرر إضافي للمباني.</li><li>بحث العصر يبدأ من البذرة الأولى ويمر بست عصور. بعد السيطرة على المعبر، يفتح عصر الحصون وورشة المقاليع. أبحاث المخازن والدروع اختيارية. طالما المعبر تحت سيطرتك، تقدر تبني أبراج ومعسكرات جوّه المنطقة المعلّمة على الضفة التانية.</li><li>قرّب الخريطة بالتمرير فوقها أو بأزرار العدسة، وحرّك الكاميرا بالأسهم. اضغط في الخريطة المصغّرة عشان تنتقل بسرعة لأي مكان.</li><li>بعد الانتصار في معبر السرو يفتح فصل «طريق القافلة». أمّن المعبر وقرّب جيشك من العربات عشان تتحرّك ناحية المخيم.</li><li>من مدن النهر تقدر تأسّس مدينة جديدة جوّه حدودك أو منطقة التوسّع بعد المعبر. كل مدينة مكتملة بتفتح دايرة بناء حواليها وبتزوّد سعة السكان 12. العمال بيسلّموا الموارد لأقرب دار مدينة، وتقدر تختار المدينة اللي عايز تدرّب العامل فيها.</li><li>من مدن النهر تقدر تبني سوق. السوق بيبدّل فائض الأكل والخشب بدهب وبيبيع حديد. سعر العملية بيتغيّر لو كررتها بسرعة وبيرجع تدريجيًا للسعر الأساسي.</li><li>المناطق اللي ما استكشفتهاش أغمق، والمناطق اللي زرتها بتفضل معالمها معروفة. وحدات الخصم بتظهر بس وهي قريبة من قواتك أو مبانيك. الكشّاف سريع وبيكشف مساحة أكبر، لكنه ما بيرفعش الراية على المعبر لوحده.</li><li>اختار كشّاف، واضغط «دورية استطلاع» أو P، وبعدها اختار نقطتين على الخريطة. هيكرّر الدوران بينهم لحد ما تدّيله أمر تاني.</li></ul>
 
 
 
@@ -155,6 +165,11 @@
 
 
 <form method="dialog"><button id="resume-guide" class="primary" autofocus>الرجوع للمعركة</button></form>
+</dialog>
+<dialog id="small-screen" dir="rtl" aria-labelledby="small-screen-title">
+  <h2 id="small-screen-title">اللعبة معمولة للكمبيوتر</h2>
+  <p>الشاشة دي صغيرة على الخريطة والأوامر. العبها من كمبيوتر أو لابتوب عشان تشوف كل حاجة.</p>
+  <form method="dialog"><button class="primary">كمّل على أي حال</button></form>
 </dialog>
 <script src="src/terrain-data.js?v=dev"></script><script src="src/game.js?v=dev"></script>
 </body>
