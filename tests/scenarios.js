@@ -871,3 +871,63 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
 {
   assert(stamp('assets/x.png')==='assets/x.png'&&!art.cover.includes('?'),'art paths stay plain until publish stamps a version');
 }
+{
+  function painted(id,enemy='rome',level='normal'){freeOptions={player:'egypt',enemy,map:id,win:'keep',level};seed=54823;reset(0);}
+  assert(paintedMaps.length===10&&paintedMaps.every(m=>fileExists(m.image)),'ten painted maps with their images');
+  for(const m of paintedMaps){
+    painted('m'+m.id);
+    assert(game.terrain&&[...game.buildings,...game.units].every(o=>walkableAt(o)),m.title+': bases and units stand on land');
+    assert(nodes.every(n=>walkableAt(n))&&nodes.filter(n=>n.side===0).length>=6&&nodes.filter(n=>n.side===1).length>=5,m.title+': resources on land, split between the sides');
+    assert(game.units.filter(u=>u.team===0&&u.kind==='worker').every(u=>u.command?.node?.side===0),m.title+': starting workers gather on their own side');
+  }
+  painted('m09');
+  const [home,away]=game.terrain.anchors;
+  const route=findPath(home,away);
+  assert(route&&!clearLine(home,away),'the lake blocks the straight line, and a path goes round it');
+  const walker=spawn('rider',0,home.x,home.y);walker.max=walker.hp=1e6;let wet=false;
+  walker.command={action:'move',target:away};
+  for(let i=0;i<30*40&&walker.command;i++){tick(1/30);if(!walkableAt(walker))wet=true;}
+  assert(!wet&&distance(walker,away)<12,'a rider walks round the lake and arrives');
+
+  painted('m03');
+  game.free.ai.nextThink=Infinity;
+  step(150);
+  const t=game.terrain,cell=t.traffic.findIndex(v=>v>=wornTraffic);
+  assert(t.roads>0&&cell>=0,'busy worker routes wear into paths');
+  assert(cellSpeed(cell,0)===pathSpeed&&cellSpeed(cell,1)===pathSpeed,'paths are faster for everyone');
+  game.upgrades.roads=true;
+  assert(cellSpeed(cell,0)===pavedSpeed&&cellSpeed(cell,1)===pathSpeed,'paved roads research paves the player\'s paths');
+  assert(cellSpeed(cellIndex({x:5,y:5}),0)<=1,'unworn ground stays at walking pace');
+
+  painted('m06');
+  const myHall=building(0,'hall'),theirHall=building(1,'hall');
+  assert(!reachable(myHall,theirHall),'the islands start cut off from each other');
+  const plan=planBridgeBetween(myHall,theirHall);
+  assert(plan&&plan.cells.length<=bridgeMax&&plan.cells.every(i=>game.terrain.grid[i]===T_WATER),'a crossing short enough for a bridge exists');
+  const builder=game.units.find(u=>u.team===0&&u.kind==='worker');
+  game.visibility.seen.fill(1);game.stock.wood=500;selection=[builder];placement='bridge';
+  const water=cellCentre(plan.cells[Math.floor(plan.cells.length/2)]);
+  const straight=planBridge(water);
+  assert(straight&&straight.cells.length<=bridgeMax,'clicking that water plans a straight bridge');
+  placeBuilding(water);
+  const bridge=game.buildings.find(b=>b.kind==='bridge'&&b.team===0);
+  assert(bridge&&game.stock.wood===500-bridgeCost(straight).wood,'placing the bridge pays wood by its length');
+  assert(!placeBridge({x:5,y:5})&&game.buildings.filter(b=>b.kind==='bridge').length===1,'land clicks do not make a bridge');
+  for(let i=0;i<30*90&&bridge.progress<1;i++) tick(1/30);
+  assert(bridge.progress===1&&bridge.cells.every(i=>game.terrain.grid[i]===T_BRIDGE),'the worker finishes the bridge');
+  bridge.hp=0;tick(.01);
+  assert(bridge.cells.every(i=>game.terrain.grid[i]===T_WATER),'a destroyed bridge falls back into the water');
+
+  painted('m06','rome','hard');
+  game.free.enemyStock.wood=500;game.free.ai.nextThink=0;tickFree(0);
+  const aiBridgeSite=game.free.ai.bridge;
+  assert(aiBridgeSite&&aiBridgeSite.team===1&&game.units.some(u=>u.team===1&&u.command?.target===aiBridgeSite),'the AI starts a bridge when water cuts it off');
+  for(let i=0;i<30*120&&aiBridgeSite.progress<1;i++) tick(1/30);
+  assert(aiBridgeSite.progress===1&&reachable(building(1,'hall'),building(0,'keep')),'the AI bridge links the islands');
+
+  painted('m02');step(20);
+  saveFree();assert(loadFree()&&game.terrain&&game.terrain.grid instanceof Uint8Array&&game.terrain.id==='m02','free matches on painted maps save and load with their terrain');
+  painted('green');
+  assert(!game.terrain&&nodes[0].side===0,'classic maps keep the river layout');
+  freeOptions=null;
+}

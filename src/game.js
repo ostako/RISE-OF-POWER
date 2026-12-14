@@ -67,6 +67,8 @@ const isSoldier=unit=>unit.kind!=='worker'&&unit.kind!=='convoy';
 const structures = {
 
   farm:{hp:155,time:8,radius:26,cost:{wood:60}},
+  // Only on painted maps; the real price grows with length (bridgeCost).
+  bridge:{hp:220,time:10,radius:14,cost:{wood:40}},
   tower:{hp:240,time:12,radius:22,cost:{wood:85,iron:35}},
   barracks:{hp:300,time:12,radius:31,cost:{wood:90}},
   project:{age:2,hp:430,time:32,radius:40,cost:{wood:145,gold:95,iron:75}},
@@ -187,7 +189,8 @@ const iconShapes={
   zoomIn:'<circle class="ink" cx="10" cy="10" r="6"/><path d="m14 14 6 6M7 10h6m-3-3v6"/>',
   zoomOut:'<circle class="ink" cx="10" cy="10" r="6"/><path d="m14 14 6 6M7 10h6"/>',
   fitView:'<path class="ink" d="M4 5h16v14H4z"/><path d="M7 10V8h3m4 0h3v2m0 4v2h-3m-4 0H7v-2"/>',
-  leader:'<path class="ink" d="M5 9l3 3 4-6 4 6 3-3-1 8H6z"/><path class="light" d="M6 17h12v3H6z"/>'
+  leader:'<path class="ink" d="M5 9l3 3 4-6 4 6 3-3-1 8H6z"/><path class="light" d="M6 17h12v3H6z"/>',
+  bridge:'<path class="ink" d="M2 15h20v3H2z"/><path class="light" d="M4 15c2-5 14-5 16 0"/><path d="M7 15v-3m5 3v-4m5 4v-3"/>'
 };
 function iconMarkup(name,extra=''){
   return '<svg class="icon '+extra+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+iconShapes[name]+'</svg>';
@@ -222,7 +225,7 @@ for(const [id,icon,description] of [
   ['new','restart','مباراة جديدة'],['zoom-in','zoomIn','قرّب الخريطة'],['zoom-out','zoomOut','بعّد الخريطة'],['fit-view','fitView','اعرض الخريطة كاملة'],['replay','restart','العب تاني'],['resume-guide','play','الرجوع للمعركة']
 ]) iconButton(id,icon,description);
 $('pause').innerHTML=iconMarkup('pause','pause-icon')+iconMarkup('play','resume-icon');
-for(const [id,action,key] of [['leader','درّب',''],['worker','درّب','Q'],['scout','درّب','K'],['guard','درّب','E'],['rider','درّب','R'],['chariot','درّب','C'],['catapult','درّب','V'],['project','ابنِ',''],['town','أسّس','Y'],['market','ابنِ',''],['barracks','ابنِ',''],['stable','ابنِ',''],['wagonWorks','ابنِ',''],['siegeWorks','ابنِ',''],['farm','ابنِ','F'],['tower','ابنِ','T']]){
+for(const [id,action,key] of [['bridge','ابنِ',''],['leader','درّب',''],['worker','درّب','Q'],['scout','درّب','K'],['guard','درّب','E'],['rider','درّب','R'],['chariot','درّب','C'],['catapult','درّب','V'],['project','ابنِ',''],['town','أسّس','Y'],['market','ابنِ',''],['barracks','ابنِ',''],['stable','ابنِ',''],['wagonWorks','ابنِ',''],['siegeWorks','ابنِ',''],['farm','ابنِ','F'],['tower','ابنِ','T']]){
   const {cost}=types[id]||structures[id];
   const price=Object.entries(cost).map(([resource,n])=>n+' '+labels[resource]).join(' + ');
   const facility=types[id] && id!=='worker'?' · '+labels[types[id].producer]:'';
@@ -242,8 +245,15 @@ const nodes = [
 const valleyPositions=nodes.map(({x,y})=>({x,y}));
 const dryPositions=[{x:120,y:371},{x:205,y:444},{x:483,y:176},{x:459,y:366},{x:1112,y:319},{x:994,y:576},{x:832,y:535},{x:793,y:342},{x:467,y:534},{x:765,y:209},{x:323,y:528},{x:1102,y:622}];
 function applyBattleMap(variant){
-  const positions=variant==='dry'?dryPositions:valleyPositions;
+  const painted=paintedMap(variant);
+  const positions=painted?painted.nodes.map(([x,y])=>({x,y})):variant==='dry'?dryPositions:valleyPositions;
   for(const [i,point] of positions.entries()) Object.assign(nodes[i],point);
+  // side: whose half a resource belongs to. Painted maps list each base's sites in the same order as the classic map.
+  for(const [i,node] of nodes.entries()){
+    if(!painted){node.side=node.x<640?0:1;continue;}
+    const mine=distance(node,{x:painted.player[0],y:painted.player[1]}),theirs=distance(node,{x:painted.enemy[0],y:painted.enemy[1]});
+    node.side=[0,1,2,3,8,10].includes(i)?0:[4,5,6,7,11].includes(i)?1:mine<=theirs?0:1;
+  }
 }
 function reconnectResourceSites(state){
   function canonical(node){
@@ -257,6 +267,348 @@ function reconnectResourceSites(state){
       if(command?.node)command.node=canonical(command.node);
       if(command?.preferred)command.preferred=canonical(command.preferred);
     }
+  }
+}
+// ---- Painted maps (free match): terrain, paths, worn roads and bridges ----
+// Grid codes from tools/build_terrain.py: 0 open, 1 water, 2 rough, 3 cliff; 4 marks a finished bridge.
+const T_OPEN=0,T_WATER=1,T_ROUGH=2,T_CLIFF=3,T_BRIDGE=4;
+const terrainCols=64,terrainRows=35,terrainCellW=WIDTH/terrainCols,terrainCellH=HEIGHT/terrainRows;
+const terrainSpeed=[1,0,.7,0,1];
+// Seconds of footsteps on one cell before it wears into a path; paths are faster, paved ones more so.
+const wornTraffic=12,pathSpeed=1.15,pavedSpeed=1.3;
+const bridgeMax=12;
+const paintedMaps=typeof terrainData==='undefined'?[]:terrainData.maps;
+const mapImages=new Map();
+function paintedMap(id){return paintedMaps.find(m=>'m'+m.id===id)||null;}
+function mapImage(id){
+  const map=paintedMap(id);
+  if(!map) return null;
+  if(!mapImages.has(id)){const img=document.createElement('img');img.src=stamp(map.image);mapImages.set(id,img);}
+  return mapImages.get(id);
+}
+function createTerrain(id){
+  const map=paintedMap(id);
+  if(!map) return null;
+  const grid=new Uint8Array(terrainCols*terrainRows);
+  map.grid.forEach((row,y)=>{for(let x=0;x<terrainCols;x++) grid[y*terrainCols+x]=Number(row[x])||0;});
+  return {id,grid,traffic:new Array(grid.length).fill(0),version:0,roads:0};
+}
+function cellIndex(p){
+  const cx=clamp(Math.floor(p.x/terrainCellW),0,terrainCols-1),cy=clamp(Math.floor(p.y/terrainCellH),0,terrainRows-1);
+  return cy*terrainCols+cx;
+}
+function cellCentre(i){return {x:(i%terrainCols+.5)*terrainCellW,y:(Math.floor(i/terrainCols)+.5)*terrainCellH};}
+function walkable(i){const t=game.terrain.grid[i];return t===T_OPEN||t===T_ROUGH||t===T_BRIDGE;}
+function walkableAt(p){return !game.terrain||walkable(cellIndex(p));}
+function worn(i){return game.terrain.traffic[i]>=wornTraffic;}
+function cellSpeed(i,team){
+  const base=terrainSpeed[game.terrain.grid[i]]||1;
+  return worn(i)?Math.max(base,team===0&&game.upgrades.roads?pavedSpeed:pathSpeed):base;
+}
+function nearestWalkable(i,reach=6){
+  const x0=i%terrainCols,y0=Math.floor(i/terrainCols);
+  let best=-1,bestD=Infinity;
+  for(let dy=-reach;dy<=reach;dy++) for(let dx=-reach;dx<=reach;dx++){
+    const x=x0+dx,y=y0+dy;
+    if(x<0||y<0||x>=terrainCols||y>=terrainRows) continue;
+    const j=y*terrainCols+x,d=dx*dx+dy*dy;
+    if(d<bestD&&walkable(j)){best=j;bestD=d;}
+  }
+  return best;
+}
+function snapToGround(p){
+  if(!game.terrain||walkableAt(p)) return p;
+  const j=nearestWalkable(cellIndex(p),10);
+  return j<0?p:cellCentre(j);
+}
+// Distance-to-goal fields (Dijkstra from the goal), shared by every unit heading to the same cell.
+// Kept outside the saved game; rebuilt after two seconds so worn paths count.
+const flowFields=new Map();
+function flowField(goal,team){
+  const t=game.terrain,paved=team===0&&game.upgrades.roads?1:0;
+  const key=t.id+':'+t.version+':'+goal+':'+team+':'+paved;
+  const hit=flowFields.get(key);
+  if(hit&&game.time-hit.at<2&&hit.at<=game.time) return hit.cost;
+  if(flowFields.size>64) flowFields.clear();
+  const n=t.grid.length,cost=new Float32Array(n).fill(Infinity),done=new Uint8Array(n);
+  const heap=[[0,goal]];cost[goal]=0;
+  const push=item=>{heap.push(item);let k=heap.length-1;while(k){const p=(k-1)>>1;if(heap[p][0]<=heap[k][0])break;[heap[p],heap[k]]=[heap[k],heap[p]];k=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let k=0;for(;;){const a=2*k+1,b=a+1;let m=k;if(a<heap.length&&heap[a][0]<heap[m][0])m=a;if(b<heap.length&&heap[b][0]<heap[m][0])m=b;if(m===k)break;[heap[m],heap[k]]=[heap[k],heap[m]];k=m;}}return top;};
+  while(heap.length){
+    const [,i]=pop();
+    if(done[i]) continue;
+    done[i]=1;
+    const x=i%terrainCols,y=Math.floor(i/terrainCols);
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy) continue;
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=terrainCols||ny>=terrainRows) continue;
+      const j=ny*terrainCols+nx;
+      if(done[j]||!walkable(j)) continue;
+      if(dx&&dy&&(!walkable(y*terrainCols+nx)||!walkable(ny*terrainCols+x))) continue;
+      const c=cost[i]+(dx&&dy?Math.SQRT2:1)/cellSpeed(j,team);
+      if(c<cost[j]){cost[j]=c;push([c,j]);}
+    }
+  }
+  flowFields.set(key,{cost,at:game.time});
+  return cost;
+}
+// Waypoints from one point to another over land, or null when water or cliffs cut them off.
+function findPath(from,to,team=0){
+  let goal=cellIndex(to);
+  if(!walkable(goal)) goal=nearestWalkable(goal,3);
+  if(goal<0) return null;
+  let cell=cellIndex(from);
+  if(!walkable(cell)) cell=nearestWalkable(cell,3);
+  if(cell<0) return null;
+  if(cell===goal) return [];
+  const cost=flowField(goal,team);
+  if(cost[cell]===Infinity) return null;
+  const cells=[];
+  while(cell!==goal&&cells.length<terrainCols*terrainRows){
+    const x=cell%terrainCols,y=Math.floor(cell/terrainCols);
+    let best=cell;
+    for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+      const nx=x+dx,ny=y+dy;
+      if((!dx&&!dy)||nx<0||ny<0||nx>=terrainCols||ny>=terrainRows) continue;
+      const j=ny*terrainCols+nx;
+      if(dx&&dy&&(!walkable(y*terrainCols+nx)||!walkable(ny*terrainCols+x))) continue;
+      if(cost[j]<cost[best]) best=j;
+    }
+    if(best===cell) break;
+    cells.push(best);cell=best;
+  }
+  // Keep only the turns: skip ahead while the straight line stays on walkable ground.
+  const points=[];let at=from;
+  for(let k=0;k<cells.length;){
+    let far=k;
+    while(far+1<cells.length&&far-k<12&&clearLine(at,cellCentre(cells[far+1]))) far++;
+    const p=cellCentre(cells[far]);points.push(p);at=p;k=far+1;
+  }
+  return points;
+}
+function clearLine(a,b){
+  const steps=Math.ceil(distance(a,b)/6);
+  for(let s=1;s<=steps;s++) if(!walkable(cellIndex({x:a.x+(b.x-a.x)*s/steps,y:a.y+(b.y-a.y)*s/steps}))) return false;
+  return true;
+}
+// Connected land, recomputed when a bridge opens or falls, so reachability is a lookup.
+function landRegions(){
+  const t=game.terrain;
+  if(t.regions?.version===t.version) return t.regions.of;
+  const of=new Int32Array(t.grid.length).fill(-1);let next=0;
+  for(let s0=0;s0<of.length;s0++){
+    if(of[s0]>=0||!walkable(s0)) continue;
+    const stack=[s0];of[s0]=next;
+    while(stack.length){
+      const i=stack.pop(),x=i%terrainCols,y=Math.floor(i/terrainCols);
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        const nx=x+dx,ny=y+dy;
+        if((!dx&&!dy)||nx<0||ny<0||nx>=terrainCols||ny>=terrainRows) continue;
+        const j=ny*terrainCols+nx;
+        if(of[j]>=0||!walkable(j)) continue;
+        if(dx&&dy&&(!walkable(y*terrainCols+nx)||!walkable(ny*terrainCols+x))) continue;
+        of[j]=next;stack.push(j);
+      }
+    }
+    next++;
+  }
+  t.regions={version:t.version,of};
+  return of;
+}
+function regionOf(p,reach=3){
+  let i=cellIndex(p);
+  if(!walkable(i)) i=nearestWalkable(i,reach);
+  return i<0?-1:landRegions()[i];
+}
+function reachable(from,to){
+  if(!game.terrain) return true;
+  const a=regionOf(from),b=regionOf(to);
+  return a>=0&&a===b;
+}
+function moveOnTerrain(unit,target,dt,stop){
+  const t=game.terrain,goalCell=cellIndex(target);
+  let route=unit.route;
+  const stale=!route||route.version!==t.version||(route.goal!==goalCell&&game.time-route.at>.5);
+  if(stale){
+    // Straight ahead needs no search; other land is not worth searching for.
+    const points=!reachable(unit,target)?null:clearLine(unit,target)?[]:findPath(unit,target,unit.team);
+    route=unit.route={goal:goalCell,version:t.version,points:points||[],blocked:!points,at:game.time};
+  }
+  unit.blocked=route.blocked;
+  if(route.blocked) return false;
+  if(route.points.length&&distance(unit,route.points[0])<5) route.points.shift();
+  const goal=route.points[0]||target;
+  const length=distance(unit,goal);
+  if(length>0){
+    const here=cellIndex(unit);
+    const speed=(unit.kind==='convoy'?convoyStats.speed:types[unit.kind].speed)*(unit.team===0&&game.upgrades.roads?1.12:1)*cellSpeed(here,unit.team);
+    const step=Math.min(length,speed*dt);
+    let x=unit.x+(goal.x-unit.x)*step/length,y=unit.y+(goal.y-unit.y)*step/length;
+    // Never step onto water or cliff: slide along the edge, or replan if boxed in.
+    if(!walkable(cellIndex({x,y}))){
+      if(walkable(cellIndex({x,y:unit.y}))) y=unit.y;
+      else if(walkable(cellIndex({x:unit.x,y}))) x=unit.x;
+      else{
+        const back=nearestWalkable(here,2);
+        if(back<0||back===here){unit.route=null;return false;}
+        const c=cellCentre(back),d=distance(unit,c)||1;
+        x=unit.x+(c.x-unit.x)*Math.min(1,step/d);y=unit.y+(c.y-unit.y)*Math.min(1,step/d);
+        unit.route=null;
+      }
+    }
+    unit.x=x;unit.y=y;
+    unit.moving=true;
+    const stride=unit.kind==='rider'?33:unit.kind==='chariot'||unit.kind==='convoy'?27:unit.kind==='catapult'?22:19;
+    unit.walkCycle+=step/stride;
+    if(Math.abs(goal.x-unit.x)>5) unit.facing=goal.x<unit.x?-1:1;
+    if(t.traffic[here]<wornTraffic){
+      t.traffic[here]+=dt;
+      if(t.traffic[here]>=wornTraffic) t.roads++;
+    }
+  }
+  return distance(unit,target)<=stop;
+}
+// Shortest straight water crossing through a clicked water cell, land at both ends.
+function planBridge(point){
+  if(!game.terrain) return null;
+  const start=cellIndex(point);
+  if(game.terrain.grid[start]!==T_WATER) return null;
+  const x0=start%terrainCols,y0=Math.floor(start/terrainCols);
+  let best=null;
+  for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+    const cells=[start],ends=[];
+    for(const sign of [1,-1]){
+      for(let k=1;;k++){
+        const x=x0+dx*k*sign,y=y0+dy*k*sign;
+        if(x<0||y<0||x>=terrainCols||y>=terrainRows){ends.push(-1);break;}
+        const j=y*terrainCols+x,g=game.terrain.grid[j];
+        if(g===T_WATER){if(sign>0)cells.push(j);else cells.unshift(j);continue;}
+        ends.push(g===T_CLIFF?-1:j);break;
+      }
+    }
+    if(ends.includes(-1)||cells.length>bridgeMax) continue;
+    if(!best||cells.length<best.cells.length) best={cells,ends};
+  }
+  return best;
+}
+// Shortest water crossing between the land of two points (used by the AI).
+function planBridgeBetween(from,to){
+  const grid=game.terrain.grid,n=grid.length;
+  const land=new Int32Array(n).fill(-1);
+  const fill=(seed,mark)=>{const q=[seed];land[seed]=mark;while(q.length){const i=q.pop();const x=i%terrainCols,y=Math.floor(i/terrainCols);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=terrainCols||ny>=terrainRows)continue;const j=ny*terrainCols+nx;if(land[j]<0&&walkable(j)){land[j]=mark;q.push(j);}}}};
+  const a=nearestWalkable(cellIndex(from),3),b=nearestWalkable(cellIndex(to),3);
+  if(a<0||b<0) return null;
+  fill(a,0);
+  if(land[b]===0) return null;
+  fill(b,1);
+  const prev=new Int32Array(n).fill(-2),queue=[];
+  for(let i=0;i<n;i++) if(land[i]===0){prev[i]=-1;queue.push(i);}
+  for(let q=0;q<queue.length;q++){
+    const i=queue[q],x=i%terrainCols,y=Math.floor(i/terrainCols);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=terrainCols||ny>=terrainRows) continue;
+      const j=ny*terrainCols+nx;
+      if(prev[j]!==-2) continue;
+      if(land[j]===1){
+        const cells=[];for(let k=i;land[k]!==0;k=prev[k]) cells.unshift(k);
+        return cells.length&&cells.length<=bridgeMax?{cells,ends:[prev[cells[0]],j]}:null;
+      }
+      if(grid[j]===T_WATER){prev[j]=i;queue.push(j);}
+    }
+  }
+  return null;
+}
+function bridgeCost(plan){return {wood:20+10*plan.cells.length};}
+function bridgeSite(plan,team){
+  const ends=plan.ends.map(cellCentre),mid=cellCentre(plan.cells[Math.floor(plan.cells.length/2)]);
+  const spec=structures.bridge;
+  return {x:mid.x,y:mid.y,kind:'bridge',team,cells:plan.cells,ends,radius:Math.ceil(distance(ends[0],ends[1])/2)+14,
+    hp:Math.ceil(spec.hp*.4),max:spec.hp,cooldown:0,hit:0,progress:0,cost:bridgeCost(plan)};
+}
+function finishBridge(site){
+  for(const i of site.cells) game.terrain.grid[i]=T_BRIDGE;
+  game.terrain.version++;
+}
+function tickTerrain(){
+  const t=game.terrain;
+  for(const b of game.buildings){
+    if(b.kind!=='bridge'||b.hp>0||b.fallen) continue;
+    b.fallen=true;
+    for(const i of b.cells) t.grid[i]=T_WATER;
+    t.version++;
+    for(const u of game.units) if(u.hp>0&&!walkableAt(u)) Object.assign(u,snapToGround(u));
+  }
+}
+// Bases from tools/build_terrain.py; the classic layout is moved there around each hall.
+const classicHalls=[{x:254,y:235},{x:1070,y:477}];
+function moveToPaintedBases(map){
+  const anchors=[{x:map.player[0],y:map.player[1]},{x:map.enemy[0],y:map.enemy[1]}];
+  const relocate=obj=>{
+    const from=classicHalls[obj.team],to=anchors[obj.team];
+    const p=snapToGround({x:clamp(obj.x-from.x+to.x,40,WIDTH-40),y:clamp(obj.y-from.y+to.y,60,HEIGHT-40)});
+    obj.x=p.x;obj.y=p.y;
+  };
+  game.buildings.forEach(relocate);
+  game.units.forEach(relocate);
+}
+function sideOf(p){
+  if(p.side!==undefined) return p.side;
+  if(game.terrain) return distance(p,game.terrain.anchors[0])<=distance(p,game.terrain.anchors[1])?0:1;
+  return p.x<640?0:1;
+}
+// Builders stand on the nearer shore of a bridge.
+function buildSpot(unit,site){
+  if(site.kind!=='bridge') return site;
+  return distance(unit,site.ends[0])<=distance(unit,site.ends[1])?site.ends[0]:site.ends[1];
+}
+function aiHome(){return building(1,'hall')||building(1,'keep')||(game.terrain?game.terrain.anchors[1]:enemyHome);}
+function aiTowerSpot(){
+  if(!game.terrain) return enemyTowerSite;
+  const home=aiHome(),keep=building(0,'keep')||game.terrain.anchors[0];
+  return snapToGround({x:home.x+(keep.x-home.x)*.22,y:home.y+(keep.y-home.y)*.22});
+}
+const roadCanvas=document.createElement('canvas');roadCanvas.width=WIDTH;roadCanvas.height=HEIGHT;
+let roadKey='';
+function drawRoads(){
+  const t=game.terrain,paved=Boolean(game.upgrades.roads),key=t.id+':'+t.roads+':'+paved;
+  if(key!==roadKey){
+    roadKey=key;
+    const g=roadCanvas.getContext('2d');
+    g.clearRect(0,0,WIDTH,HEIGHT);
+    // Worn cells join their worn neighbours into tracks; paving widens and lightens them.
+    g.lineCap='round';g.lineJoin='round';
+    for(const [width,colour] of paved?[[13,'#6f5c40c0'],[9,'#cdbf9f']]:[[9,'#6a4f32a0'],[5,'#a07c52c0']]){
+      g.strokeStyle=colour;g.lineWidth=width;g.beginPath();
+      for(let i=0;i<t.traffic.length;i++){
+        if(!worn(i)||t.grid[i]===T_BRIDGE) continue;
+        const c=cellCentre(i),x=i%terrainCols,y=Math.floor(i/terrainCols);
+        g.moveTo(c.x,c.y);g.lineTo(c.x+.1,c.y);
+        for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]){
+          const nx=x+dx,ny=y+dy;
+          if(nx<0||nx>=terrainCols||ny>=terrainRows) continue;
+          const j=ny*terrainCols+nx;
+          if(!worn(j)||t.grid[j]===T_BRIDGE) continue;
+          const d=cellCentre(j);g.moveTo(c.x,c.y);g.lineTo(d.x,d.y);
+        }
+      }
+      g.stroke();
+    }
+  }
+  ctx.drawImage(roadCanvas,0,0);
+}
+function drawBridges(){
+  for(const b of game.buildings){
+    if(b.kind!=='bridge'||b.hp<=0) continue;
+    const [a,c]=b.ends,len=distance(a,c),built=Math.min(1,b.progress??1);
+    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(c.y-a.y,c.x-a.x));
+    ctx.fillStyle='#00000045';ctx.fillRect(0,-4,len*built,15);
+    const planks=Math.max(3,Math.round(len/7));
+    for(let k=0;k<Math.floor(planks*built);k++){ctx.fillStyle=k%2?'#8a6239':'#a37647';ctx.fillRect(k*len/planks,-8,len/planks-1,16);}
+    ctx.fillStyle=b.team===0?'#4d6f86':'#86504a';ctx.fillRect(0,-10,len*built,2.5);ctx.fillRect(0,7.5,len*built,2.5);
+    ctx.restore();
+    if(b.progress<1||b.hp<b.max) bar(b,b.x,b.y-18,34);
   }
 }
 const scenario=[
@@ -349,14 +701,14 @@ function reset(chapter=0){
   }
   harvest(spawn('worker',0,221,274),nodes[0]);
   harvest(spawn('worker',0,272,283),nodes[1]);
-  harvest(spawn('worker',0,288,246),nodes.find(n=>n.job==='hunt' && n.x<614));
+  harvest(spawn('worker',0,288,246),nodes.find(n=>n.job==='hunt' && n.side===0));
   harvest(spawn('worker',0,270,257),nodes[3]);
   spawn('guard',0,391,353); spawn('rider',0,408,370); spawn('chariot',0,368,370);
   spawn('guard',1,970,445); spawn('rider',1,950,475); spawn('chariot',1,986,503);
   if(game.free){
     game.nextRaid=46;
     for(const [i,kind] of ['wood','food','gold','iron'].entries()){
-      const resource=nodes.find(n=>n.kind===kind&&n.x>666);
+      const resource=nodes.find(n=>n.kind===kind&&n.side===1);
       harvest(spawn('worker',1,1042+i*17,500+i*9),resource);
     }
   }
@@ -364,6 +716,13 @@ function reset(chapter=0){
     for(let i=0;i<3;i++) spawn('convoy',0,299-i*19,500+i*17).waypoint=0;
     spawn('guard',0,348,399);spawn('rider',0,372,409);
     game.message='ثلاث عربات مؤن مستنياك. ابنِ برج وبعدها أمّن المعبر.';
+  }
+  const painted=game.free&&paintedMap(game.free.config.map);
+  game.terrain=painted?createTerrain(game.free.config.map):null;
+  flowFields.clear();
+  if(painted){
+    game.terrain.anchors=[{x:painted.player[0],y:painted.player[1]},{x:painted.enemy[0],y:painted.enemy[1]}];
+    moveToPaintedBases(painted);
   }
   assignWaitingWorkers();
   $('campaign-chapter').value=String(chapter);
@@ -429,7 +788,7 @@ function readyCities(team=0){
   return game.buildings.filter(b=>b.team===team && isCity(b) && readyCamp(b));
 }
 function travelDistance(from,to){
-  if((from.x<614)===(to.x<614)) return distance(from,to);
+  if(game.terrain||(from.x<614)===(to.x<614)) return distance(from,to);
   return distance(from,bridgePoint)+distance(bridgePoint,to);
 }
 function nearestCity(unit){
@@ -473,7 +832,7 @@ function assignWaitingWorkers(){
     if(!nearestCity(worker)) continue;
     const {preferred}=worker.command;
     const available=sites.filter(site=>site.job===preferred.job &&
-      (site===preferred || (site.x<614)===(preferred.x<614)) &&
+      (site===preferred || sideOf(site)===sideOf(preferred)) &&
       occupiedSlots(site)<site.capacity);
     const site=available.includes(preferred)?preferred:available.sort((a,b)=>distance(worker,a)-distance(worker,b))[0];
     if(site){
@@ -503,6 +862,7 @@ function startWorkerJob(unit,resource){
 }
 function move(unit,target,dt,stop=0){
   if(distance(unit,target)<=stop) return true;
+  if(game.terrain) return moveOnTerrain(unit,target,dt,stop);
   let goal=target;
   if(unit.x<614 && target.x>=614 && Math.abs(unit.y-CROSSING)>3) goal={x:611,y:CROSSING};
   if(unit.x>666 && target.x<=666 && Math.abs(unit.y-CROSSING)>3) goal={x:669,y:CROSSING};
@@ -552,7 +912,7 @@ function researchBlocker(key){
   if(!spec || game.upgrades[key]) return 'البحث اكتمل';
   if(game.research) return 'فيه بحث شغّال في دار المدينة';
   if(!readyCities().length) return 'محتاج مدينة شغّالة للأبحاث';
-  if(key==='age-up' && game.age===1 && game.bridge.owner!==0) return 'سيطر على المعبر الأول';
+  if(key==='age-up' && game.age===1 && !game.terrain && game.bridge.owner!==0) return 'سيطر على المعبر الأول';
   if(spec.age>game.age) return 'متاح في '+ages[spec.age].name;
   if(!available(spec.cost)) return 'الموارد مش كفاية';
   return '';
@@ -616,6 +976,7 @@ function issueDecree(key){
   return true;
 }
 function inTerritory(point,kind){
+  if(game.terrain) return game.buildings.some(b=>b.team===0&&readyCamp(b)&&(isCity(b)||b.kind==='keep')&&distance(b,point)<=(b.kind==='town'?townRadius:300));
   const home=point.x>=48 && point.x<=575 && point.y>=85 && point.y<=640;
   const forward=game.bridge.owner===0 && kind!=='farm' &&
     point.x>=frontier.left && point.x<=frontier.right &&
@@ -626,24 +987,29 @@ function inTerritory(point,kind){
 }
 function canPlace(point,kind){
   const {radius}=structures[kind];
-  const safeGround=point.x>=48 && point.x<=1232 && point.y>=70 && point.y<=643 && (point.x<=575 || point.x>=704);
+  const safeGround=game.terrain
+    ? point.x>=40 && point.x<=WIDTH-40 && point.y>=60 && point.y<=HEIGHT-40 &&
+      [[0,0],[radius,0],[-radius,0],[0,radius*.6],[0,-radius*.6]].every(([dx,dy])=>[T_OPEN,T_ROUGH].includes(game.terrain.grid[cellIndex({x:point.x+dx,y:point.y+dy})]))
+    : point.x>=48 && point.x<=1232 && point.y>=70 && point.y<=643 && (point.x<=575 || point.x>=704);
   const citiesTooClose=kind==='town' && game.buildings.some(b=>b.team===0 && b.hp>0 && isCity(b) && distance(point,b)<townSpacing);
   return safeGround && !citiesTooClose && inTerritory(point,kind) && ![...nodes,...game.buildings.filter(b=>b.hp>0)].some(obj=>distance(obj,point)<obj.radius+radius+12);
 }
 function beginBuild(kind){
   if(game.result || game.paused) return;
   if(kind==='project'&&game.free?.config.win!=='project') return;
+  if(kind==='bridge'&&!game.terrain) return;
   if(placement===kind){placement=null;updateUI();return;}
   if(structures[kind].age>game.age){notice('متاح في '+ages[structures[kind].age].name+'.');return;}
   if(!selection.some(u=>u.kind==='worker'&&u.hp>0)){notice('اختار عامل الأول عشان تبني.');return;}
   if(!available(structures[kind].cost)){notice('الموارد لسه مش كفاية للبناء.');return;}
   orderMode=null;
   placement=kind;
-  notice('اختار مكان فاضي داخل حدود البناء. Esc للإلغاء.');
+  notice(kind==='bridge'?'اضغط على المية في المكان اللي عايز تعدّي منه. Esc للإلغاء.':'اختار مكان فاضي داخل حدود البناء. Esc للإلغاء.');
 }
 function placeBuilding(point){
   const kind=placement, spec=structures[kind];
   if(game.paused || game.result) return;
+  if(kind==='bridge'){placeBridge(point);return;}
   if(!canPlace(point,kind)){
     notice(kind==='town'?'اختار أرض داخل حدودك وبعيدة عن مراكز المدن التانية.':'اختار مكان فاضي داخل حدود البناء.');
     return;
@@ -665,11 +1031,25 @@ function placeBuilding(point){
   placement=null;
   notice('العامل رايح يبني '+labels[kind]+'.');
 }
+function placeBridge(point){
+  const plan=game.visibility.seen[fogIndex(point)]?planBridge(point):null;
+  if(!plan){notice('اضغط على مية ضيقة بين أرضين، لحد '+bridgeMax+' خانات.');return;}
+  const cost=bridgeCost(plan);
+  const worker=selection.filter(u=>u.kind==='worker'&&u.hp>0).sort((a,b)=>distance(a,point)-distance(b,point))[0];
+  if(!worker){placement=null;notice('البناء محتاج عامل.');return;}
+  if(!available(cost)){notice('الجسر ده محتاج '+cost.wood+' خشب.');return;}
+  game.stock.wood-=cost.wood;
+  const site=bridgeSite(plan,0);
+  game.buildings.push(site);
+  worker.orders=[];worker.command={action:'build',target:site};
+  placement=null;
+  notice('العامل رايح يبني جسر طوله '+plan.cells.length+' خانات.');
+}
 function formationPoint(point,index,count){
   const columns=Math.min(5,count);
   let x=clamp(point.x+(index%5-(columns-1)/2)*16,20,1260);
   const y=clamp(point.y+(Math.floor(index/5)-Math.floor((count-1)/5)/2)*16,38,665);
-  if(x>=614 && x<=666) x=point.x<640?611:669;
+  if(!game.terrain && x>=614 && x<=666) x=point.x<640?611:669;
   return {x,y};
 }
 function setPatrolPoint(point){
@@ -704,7 +1084,7 @@ function commandAt(point,append=false){
   if(game.result || !inside(point)) return;
   const producer=selection.length===1 && selection[0];
   if(producer && producer.hp>0 && militaryCamps.includes(producer.kind) && readyCamp(producer)){
-    const x=point.x>=614 && point.x<=666 ? (point.x<640?611:669) : clamp(point.x,20,1260);
+    const x=!game.terrain && point.x>=614 && point.x<=666 ? (point.x<640?611:669) : clamp(point.x,20,1260);
     producer.rally={x,y:clamp(point.y,38,665)};
     notice('اتحددت نقطة تجمع '+labels[producer.kind]+'.');
     return;
@@ -941,7 +1321,9 @@ function tick(dt){
       pending.push(job);
       continue;
     }
-    const recruit=spawn(job.kind,0,Math.min(producer.x<614?608:1260,producer.x+26+random()*18),Math.min(665,producer.y+33+random()*15));
+    const spot={x:Math.min(producer.x<614||game.terrain?(game.terrain?WIDTH-20:608):1260,producer.x+26+random()*18),y:Math.min(665,producer.y+33+random()*15)};
+    const ground=snapToGround(spot);
+    const recruit=spawn(job.kind,0,ground.x,ground.y);
     game.scenario.trained[job.kind]=(game.scenario.trained[job.kind]||0)+1;
     if(job.resource) startWorkerJob(recruit,job.resource);
     else if(producer.rally) recruit.command={action:'move',target:{...producer.rally}};
@@ -964,7 +1346,9 @@ function tick(dt){
     game.nextProbe=game.time+50;
     if(game.bridge.owner!==1){
       const patrol=game.units.filter(u=>u.team===1 && u.hp>0 && !u.raiding && !u.command).slice(0,2);
-      patrol.forEach((unit,i)=>{unit.command={action:'advance',target:{x:696+i*12,y:CROSSING+i*16}};});
+      const [a,b]=game.terrain?game.terrain.anchors:[];
+      const probe=game.terrain?snapToGround({x:(a.x+b.x)/2,y:(a.y+b.y)/2}):{x:696,y:CROSSING};
+      patrol.forEach((unit,i)=>{unit.command={action:'advance',target:{x:probe.x+i*12,y:probe.y+i*16}};});
     }
   }
   if(!game.free&&game.time>=game.nextRaid){
@@ -994,7 +1378,7 @@ function tick(dt){
         if(unit.work) harvest(unit,unit.work);
         else unit.command=null;
       }
-      else if(move(unit,site,dt,site.radius+5)){
+      else if(move(unit,buildSpot(unit,site),dt,site.kind==='bridge'?16:site.radius+5)){
         unit.workPose='hammer';
         const speed=unit.team===0?1+civBonus('construction')+(game.age>=5?.2:0):1+civBonus('construction',1);
         const gain=Math.min(1-site.progress,dt*speed/structures[site.kind].time);
@@ -1002,6 +1386,7 @@ function tick(dt){
         site.hp=Math.min(site.max,site.hp+gain*site.max*.6);
         if(site.progress>=.999999){
           site.progress=1;
+          if(site.kind==='bridge') finishBridge(site);
           if(unit.team===0) game.scenario.built[site.kind]=(game.scenario.built[site.kind]||0)+1;
           site.cooldown=site.kind==='farm'?8:0;
           if(unit.work) harvest(unit,unit.work);
@@ -1043,14 +1428,19 @@ function tick(dt){
   }
   for(let i=0;i<game.units.length;i++){
     const a=game.units[i];
-    if(a.hp<=0 || (a.x>610&&a.x<670)) continue;
+    if(a.hp<=0 || (!game.terrain&&a.x>610&&a.x<670)) continue;
     for(let j=i+1;j<game.units.length;j++){
       const b=game.units[j];
-      if(b.hp<=0||a.team!==b.team||(b.x>610&&b.x<670)) continue;
+      if(b.hp<=0||a.team!==b.team||(!game.terrain&&b.x>610&&b.x<670)) continue;
       const d=distance(a,b);
       if(d>=12) continue;
       const push=(12-d)*dt*3, dx=d?(a.x-b.x)/d:1,dy=d?(a.y-b.y)/d:0;
       for(const [u,sign] of [[a,1],[b,-1]]){
+        if(game.terrain){
+          const next={x:clamp(u.x+dx*push*sign,15,WIDTH-15),y:clamp(u.y+dy*push*sign,35,673)};
+          if(walkableAt(next)){u.x=next.x;u.y=next.y;}
+          continue;
+        }
         u.x=clamp(u.x+dx*push*sign,u.x<614?15:668,u.x<614?612:1265);
         u.y=clamp(u.y+dy*push*sign,35,673);
       }
@@ -1071,7 +1461,7 @@ function tick(dt){
     }
   }
   assignWaitingWorkers();
-  updateBridge(dt);
+  if(game.terrain) tickTerrain(); else updateBridge(dt);
   if(game.time>=game.visibility.next) refreshVisibility();
   if(!game.free) advanceScenario();
   game.scenario.losses+=game.units.filter(u=>u.team===0 && u.hp<=0 && u.kind!=='convoy').length;
@@ -1921,7 +2311,9 @@ function paintMinimap(){
   const {width,height}=minimap;
   if(!width || !height) return;
   const sx=width/WIDTH,sy=height/HEIGHT;
-  mapPreview.drawImage(ground,0,0,width,height);
+  const paintedGround=game.terrain&&mapImage(game.terrain.id);
+  if(paintedGround?.naturalWidth) mapPreview.drawImage(paintedGround,0,0,width,height);
+  else mapPreview.drawImage(ground,0,0,width,height);
   mapPreview.drawImage(fogCanvas,0,0,width,height);
   for(const b of game.buildings){
     if(b.hp<=0 || (b.team===1&&!isVisible(b))) continue;
@@ -2038,7 +2430,8 @@ function drawTerritory(){
     if(city.kind!=='town') continue;
     ctx.save();
     ctx.beginPath();
-    if(city.x<614) ctx.rect(0,0,575,HEIGHT);
+    if(game.terrain) ctx.rect(0,0,WIDTH,HEIGHT);
+    else if(city.x<614) ctx.rect(0,0,575,HEIGHT);
     else ctx.rect(704,0,WIDTH-704,HEIGHT);
     ctx.clip();
     ctx.beginPath();ctx.arc(city.x,city.y,townRadius,0,Math.PI*2);
@@ -2072,13 +2465,21 @@ function paint(){
   ctx.translate(offsetX,offsetY);ctx.scale(fit,fit);
   ctx.save();
   ctx.beginPath();ctx.rect(0,0,WIDTH,HEIGHT);ctx.clip();
-  ctx.drawImage(ground,0,0);
-  drawWater();
-  ctx.drawImage(atmosphere,0,0);
+  const paintedGround=game.terrain&&mapImage(game.terrain.id);
+  if(paintedGround){
+    if(paintedGround.complete&&paintedGround.naturalWidth) ctx.drawImage(paintedGround,0,0,WIDTH,HEIGHT);
+    else{ctx.fillStyle='#6f7a4f';ctx.fillRect(0,0,WIDTH,HEIGHT);}
+    drawRoads();
+    drawBridges();
+  }else{
+    ctx.drawImage(ground,0,0);
+    drawWater();
+    ctx.drawImage(atmosphere,0,0);
+  }
   const dusk=duskLevel(game.time);
   drawSkyTint(dusk);
   if(game.free?.config.map==='dry'){ctx.fillStyle='#a88c505c';ctx.fillRect(0,0,WIDTH,HEIGHT);}
-  if(game.bridge.owner===0){
+  if(game.bridge.owner===0 && !game.terrain){
     const {left,right,top,bottom}=frontier;
     poly(ctx,[[left,top],[right,top],[right,bottom],[left,bottom]],'#6ac9ee25','#a9e1f7aa');
     labelMap((left+right)/2,bottom-12,'منطقة توسّع','#c3ebfc');
@@ -2086,7 +2487,7 @@ function paint(){
   drawTerritory();
   ctx.drawImage(fogCanvas,0,0,WIDTH,HEIGHT);
   drawConvoyRoute();
-  drawBridgeControl();
+  if(!game.terrain) drawBridgeControl();
   if(selection.length===1 && selection[0].rally) drawRally(selection[0]);
   for(const unit of selection) drawAdvanceOrder(unit);
   if(orderMode==='patrol' && patrolStart && hoverPoint && inside(hoverPoint)) drawPatrolLine(patrolStart,hoverPoint);
@@ -2100,7 +2501,7 @@ function paint(){
     }else if(thing.team===1 && !isVisible(thing)){
       if(!thing.unit && thing.knownStanding) drawKnownBuilding(thing);
     }else if(thing.unit) drawUnit(thing);
-    else{drawBuilding(thing);drawBuildingLife(thing,jobsByCamp.get(thing),dusk);}
+    else if(thing.kind!=='bridge'){drawBuilding(thing);drawBuildingLife(thing,jobsByCamp.get(thing),dusk);}
   }
   drawWrecks();
   for(const shot of game.shots){
@@ -2128,10 +2529,12 @@ function paint(){
     ctx.beginPath();ctx.strokeStyle=spark.color;ctx.lineWidth=2;
     const size=5+(1-spark.time)*13;ctx.ellipse(spark.x,spark.y,size,size*.51,0,0,Math.PI*2);ctx.stroke();
   }
-  bannerLabel(240,132,'الراية الزرقا','#a5def7');if(game.visibility.seen[fogIndex({x:1095,y:613})]) bannerLabel(1095,613,'الراية الحمرا','#ffb49f');
-  bannerLabel(642,259,'معبر السرو','#f0ddab');
+  // Team banners sit by each hall; on painted maps the halls move, and there is no Cypress crossing.
+  const [blueAt,redAt]=game.terrain?game.terrain.anchors.map((a,t)=>({x:clamp(a.x+(t?25:-14),70,WIDTH-70),y:clamp(a.y+(t?136:-103),30,HEIGHT-20)})):[{x:240,y:132},{x:1095,y:613}];
+  bannerLabel(blueAt.x,blueAt.y,'الراية الزرقا','#a5def7');if(game.visibility.seen[fogIndex(redAt)]) bannerLabel(redAt.x,redAt.y,'الراية الحمرا','#ffb49f');
+  if(!game.terrain) bannerLabel(642,259,'معبر السرو','#f0ddab');
   const marked=game.chapter===0 && game.scenario.step===0 && !game.scenario.delivered.gold
-    ? nodes.find(n=>n.job==='gold' && n.x<614)
+    ? nodes.find(n=>n.job==='gold' && n.side===0)
     : game.chapter===0 && game.scenario.step===5 ? building(1,'keep') : null;
   if(marked){
     const y=marked.y-(marked.kind==='keep'?123:45);
@@ -2256,6 +2659,7 @@ function updateUI(){
   $('free-speed').hidden=!game.free;
   $('free-speed').textContent=(game.free?.speed||1)+'×';
   $('project').hidden=game.free?.config.win!=='project';
+  $('bridge').hidden=!game.terrain;
   const chapter=activeChapter.steps[step];
   $('campaign-label').textContent='سيناريو '+activeChapter.name;
   $('escort-option').disabled=unlockedChapter===0;
@@ -2266,7 +2670,7 @@ function updateUI(){
   $('chapter-detail').textContent=game.result?'':chapter?.detail()||'';
   $('chapter-hint').textContent=game.result?'':chapter?.hint||'';
   if(game.free){
-    $('campaign-label').textContent=game.free.config.map==='dry'?'معبر السهل الجاف':'وادي السرو';
+    $('campaign-label').textContent=paintedMap(game.free.config.map)?.title||(game.free.config.map==='dry'?'معبر السهل الجاف':'وادي السرو');
     $('chapter-number').textContent='مواجهة تخيّلية · '+(civilizations[game.free.config.enemy]?.name||'الخصم')+' · أسلوبه: '+aiStyle().name;
     $('objective').textContent=game.result||freeRuleNames[game.free.config.win];
     $('chapter-detail').textContent=game.free.config.win==='trade'?game.free.playerTrade+' / 72 · الخصم '+game.free.enemyTrade+' / 72':'';
@@ -2276,7 +2680,8 @@ function updateUI(){
   }
   const bridge=game.bridge;
   $('bridge-status').textContent=bridge.contested?'المعبر متنازع عليه':bridge.challenger===0?'الراية الزرقا بتسيطر على المعبر…':bridge.challenger===1?'الراية الحمرا بتسيطر على المعبر…':bridge.owner===0?'المعبر للراية الزرقا · +١٢ دهب':bridge.owner===1?'المعبر للراية الحمرا':'المعبر محايد';
-  $('bridge-progress').hidden=bridge.challenger===null;
+  $('bridge-progress').hidden=bridge.challenger===null||Boolean(game.terrain);
+  $('bridge-status').hidden=Boolean(game.terrain);
   $('bridge-progress').value=bridge.progress;
   const pauseLabel=game.paused?'كمّل اللعب':'إيقاف مؤقت';
   $('pause').title=pauseLabel;
@@ -3569,6 +3974,8 @@ function modeResetAfterLoad(){
 function configureMenu(){
   const options=Object.entries(civilizations).map(([id,c])=>'<option value="'+id+'">'+c.name+'</option>').join('');
   $('free-player').innerHTML=options;$('free-enemy').innerHTML=options;
+  $('free-map').innerHTML='<option value="green">وادي السرو</option><option value="dry">معبر السهل الجاف</option>'+
+    paintedMaps.map(m=>'<option value="m'+m.id+'">'+m.title+'</option>').join('');
   $('free-player').value=chosenCivilization;$('free-enemy').value='assyria';
   function panel(name){
     for(const key of ['timeline','free','settings','civilization'])$(key+'-pane').hidden=key!==name;
@@ -3622,13 +4029,16 @@ function aiTargets(){
   for(const u of game.units) if(u.team===0&&u.hp>0&&u.kind==='worker') list.push({target:u,kind:'economy',value:170});
   for(const t of list){
     t.defense=defenseAt(t.target);
-    t.score=(style.target[t.kind]||1)*t.value/(1+t.defense/2200)/(1+distance(t.target,enemyHome)/1100);
+    t.score=(style.target[t.kind]||1)*t.value/(1+t.defense/2200)/(1+distance(t.target,aiHome())/1100);
   }
-  return list.sort((a,b)=>b.score-a.score);
+  // On painted maps a target across water waits for a bridge.
+  const home=aiHome();
+  return list.filter(t=>!game.terrain||reachable(home,t.target)).sort((a,b)=>b.score-a.score);
 }
 function aiRecall(unit){
   unit.raiding=false;
-  unit.command={action:'move',target:{x:enemyHome.x-40+random()*50,y:enemyHome.y-30+random()*40}};
+  const home=aiHome();
+  unit.command={action:'move',target:snapToGround({x:home.x-40+random()*50,y:home.y-30+random()*40})};
 }
 function aiAttack(units,entry){
   for(const u of units){u.raiding=true;u.command={action:'attack',target:entry.target};}
@@ -3646,19 +4056,43 @@ function aiEconomy(){
   const workers=game.units.filter(u=>u.team===1&&u.kind==='worker'&&u.hp>0);
   for(const worker of workers.filter(u=>!u.command)){
     const keys=['food','wood','gold','iron'].sort((a,b)=>supply[a]-supply[b]);
-    const site=nodes.find(n=>n.x>666&&n.kind===keys[0]);
+    const site=nodes.find(n=>n.side===1&&n.kind===keys[0]);
     if(site){worker.profession=null;harvest(worker,site);}
   }
+  aiBridge(workers);
   const pendingWorkers=f.recruits.filter(job=>job.kind==='worker').length;
   if(workers.length+pendingWorkers<cfg.workers+(style.workers||0)&&supply.food>=110) aiQueue('worker');
   // Towers once the first wave is out, so early stock goes to the army.
   if(style.tower&&f.ai.waves>0&&!game.buildings.some(b=>b.team===1&&b.kind==='tower'&&b.hp>0)&&supply.wood>=85&&supply.iron>=35){
     supply.wood-=85;supply.iron-=35;
-    const spec=structures.tower,site={x:enemyTowerSite.x,y:enemyTowerSite.y,kind:'tower',team:1,radius:spec.radius,hp:1,max:spec.hp,progress:0,cooldown:0,hit:0};
+    const spot=aiTowerSpot(),spec=structures.tower,site={x:spot.x,y:spot.y,kind:'tower',team:1,radius:spec.radius,hp:1,max:spec.hp,progress:0,cooldown:0,hit:0};
     game.buildings.push(site);
     const builder=workers.sort((a,b)=>distance(a,site)-distance(b,site))[0];
     if(builder) builder.command={action:'build',target:site};
   }
+}
+// On painted maps the AI bridges water that cuts it off from the player.
+function aiBridge(workers){
+  const f=game.free,supply=f.enemyStock,hall=building(1,'hall'),keep=building(0,'keep');
+  if(!game.terrain||!hall||!keep) return;
+  const site=f.ai.bridge;
+  if(site&&site.hp>0){
+    if(site.progress<1&&!workers.some(u=>u.command?.target===site)){
+      const builder=workers.slice().sort((a,b)=>distance(a,site)-distance(b,site))[0];
+      if(builder) builder.command={action:'build',target:site};
+    }
+    return;
+  }
+  if(reachable(hall,keep)) return;
+  const plan=planBridgeBetween(hall,keep);
+  if(!plan) return;
+  const cost=bridgeCost(plan);
+  if(supply.wood<cost.wood) return;
+  supply.wood-=cost.wood;
+  f.ai.bridge=bridgeSite(plan,1);
+  game.buildings.push(f.ai.bridge);
+  const builder=workers.slice().sort((a,b)=>distance(a,f.ai.bridge)-distance(b,f.ai.bridge))[0];
+  if(builder) builder.command={action:'build',target:f.ai.bridge};
 }
 function aiRecruit(){
   const f=game.free,cfg=difficulty[f.config.level],style=aiStyle();
@@ -3747,7 +4181,8 @@ function tickFree(dt){
   }
   if(f.config.win==='project'&&supply.wood>=145&&supply.gold>=95&&supply.iron>=75&&!building(1,'project')){
     supply.wood-=145;supply.gold-=95;supply.iron-=75;
-    const spec=structures.project,site={x:1120,y:365,kind:'project',team:1,radius:spec.radius,hp:spec.hp,max:spec.hp,progress:0,cooldown:0,hit:0};
+    const spot=game.terrain?snapToGround({x:aiHome().x+50,y:aiHome().y-110}):{x:1120,y:365};
+    const spec=structures.project,site={x:spot.x,y:spot.y,kind:'project',team:1,radius:spec.radius,hp:spec.hp,max:spec.hp,progress:0,cooldown:0,hit:0};
     game.buildings.push(site);
     const builder=game.units.find(u=>u.kind==='worker'&&u.team===1&&u.hp>0);
     if(builder)builder.command={action:'build',target:site};
@@ -3759,7 +4194,7 @@ function completeFreeTraining(dt){
     if(job.camp.hp<=0)continue;
     job.left-=dt;
     if(job.left>0)pending.push(job);
-    else spawn(job.kind,1,job.camp.x-24,job.camp.y+24);
+    else{const spot=snapToGround({x:job.camp.x-24,y:job.camp.y+24});spawn(job.kind,1,spot.x,spot.y);}
   }
   game.free.recruits=pending;
 }
