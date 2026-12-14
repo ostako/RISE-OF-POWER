@@ -513,9 +513,11 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   }
   freeStart('keep','hard','dry');
   assert(game.free.config.player==='egypt'&&game.free.config.enemy==='rome'&&nodes[0].x===120,'free setup applies factions, difficulty and dry map deposits');
+  step(.1);const think=game.free.ai.nextThink;game.free.ai.nextThink=Infinity;
   const wood=game.free.enemyStock.wood;
   step(17);
   assert(game.free.enemyStock.wood>wood,'AI workers deliver production into their own economy');
+  game.free.ai.nextThink=think;
   step(3);
   assert(game.free.recruits.length>0||game.units.filter(u=>u.team===1&&isSoldier(u)).length>3,'AI uses actual stock to order military units');
   const returning=game.units.find(u=>u.team===0&&u.kind==='worker'&&u.command?.action==='harvest');
@@ -724,4 +726,62 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
 }
 {
   assert(!artStyle(art.icon(0,'resource')).includes('"'),'inline art styles stay valid inside quoted HTML attributes');
+}
+{
+  function freeMatch(enemy,level='normal',win='keep'){
+    freeOptions={player:'egypt',enemy,map:'green',win,level};seed=54823;reset(0);
+  }
+  freeOptions=null;reset(0);
+  assert(civBonus('tower',1)===0,'campaign enemies have no civilization perk');
+  freeMatch('assyria');
+  assert(civBonus('tower',1)===2&&civBonus('farm',0)===2&&civBonus('tower',0)===0,'free match gives each side its own civilization perk');
+  assert($('chapter-number').textContent.includes('حصار'),'free match names the enemy play style');
+  freeMatch('rome');
+  assert(civBonus('construction',1)===.12,'Roman AI builds faster');
+
+  freeMatch('babylon','normal','trade');
+  game.free.enemyStock.wood=100;game.free.nextAction=0;const trade=game.free.enemyTrade;tickFree(0);
+  assert(game.free.enemyTrade-trade===16,'Babylonian AI earns its market bonus');
+
+  freeMatch('egypt');
+  game.upgrades.storage=true;
+  const miner=game.units.find(u=>u.team===1&&u.kind==='worker');
+  let peak=0;for(let i=0;i<300;i++){tick(1/30);peak=Math.max(peak,miner.command?.load||0);}
+  assert(peak<=18,'the player storage upgrade does not enlarge enemy loads');
+
+  freeMatch('greece');
+  game.units.filter(u=>u.team===0&&u.kind==='worker').forEach((u,i)=>{if(i)u.hp=0;});
+  tick(.01);
+  game.free.enemyStock={gold:0,wood:0,food:500,iron:0};game.free.ai.nextThink=0;tickFree(0);
+  assert(game.free.recruits.some(job=>job.kind==='worker'),'AI trains workers up to its target');
+
+  freeMatch('rome');
+  const hall=building(1,'hall');
+  const intruder=spawn('guard',0,hall.x-60,hall.y);
+  game.free.ai.nextThink=0;tickFree(0);
+  const defenders=game.units.filter(u=>u.team===1&&isSoldier(u)&&u.hp>0);
+  assert(defenders.every(u=>u.command?.target===intruder),'AI soldiers answer an attack on their base');
+  intruder.hp=0;tick(.01);
+
+  freeMatch('greece','hard');
+  for(let i=0;i<6;i++) spawn('rider',1,1000+i*8,450);
+  game.time=difficulty.hard.firstWave;game.free.ai.nextThink=0;tickFree(0);
+  const wave=game.free.ai.wave;
+  assert(wave&&wave.members.length>=4&&wave.members.every(u=>u.raiding),'AI launches a wave once it outnumbers the defence');
+  assert(game.units.filter(u=>u.team===1&&isSoldier(u)&&u.hp>0&&!u.raiding).length>=difficulty.hard.guard,'AI keeps a home guard back from the wave');
+  const hurt=wave.members[0];hurt.hp=10;game.free.ai.nextThink=0;tickFree(0);
+  assert(!hurt.raiding&&hurt.command?.action==='move','badly hurt raiders fall back home');
+  wave.members.forEach(u=>u.hp=1);game.free.ai.nextThink=0;tickFree(0);
+  assert(!game.free.ai.wave&&game.units.filter(u=>u.team===1&&u.raiding&&u.hp>0).length===0,'a broken wave is recalled instead of fighting to the last unit');
+
+  freeMatch('assyria');
+  game.free.ai.waves=1;game.free.enemyStock={gold:0,wood:200,food:0,iron:100};game.free.ai.nextThink=0;tickFree(0);
+  const tower=game.buildings.find(b=>b.team===1&&b.kind==='tower');
+  assert(tower&&game.units.some(u=>u.team===1&&u.command?.target===tower),'siege-minded AI raises a tower after its first wave');
+  for(let i=0;i<30*20;i++) tick(1/30);
+  assert(tower.progress===1,'the enemy tower gets built');
+
+  // Saves from before the AI rework have no ai state and still continue.
+  freeMatch('egypt');delete game.free.ai;game.free.ai=undefined;game.time=5;tickFree(0);
+  assert(game.free.ai&&game.free.ai.waves===0,'older free-match saves pick up the new AI');
 }

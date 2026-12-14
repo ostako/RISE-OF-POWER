@@ -86,7 +86,11 @@ try{
   const saved=localStorage.getItem('rise-of-powers-civilization');
   if(Object.hasOwn(civilizations,saved)) chosenCivilization=activeCivilization=saved;
 }catch{}
-function civBonus(key){return civilizations[game.civilization]?.[key]||0;}
+// Team 0 uses the player's civilization; team 1 has a civilization only in a free match.
+function civBonus(key,team=0){
+  const civ=team===1?game.free?.config.enemy:game.civilization;
+  return civilizations[civ]?.[key]||0;
+}
 function chooseCivilization(key){
   if(!Object.hasOwn(civilizations,key)) return;
   chosenCivilization=key;
@@ -299,7 +303,7 @@ function spawn(kind,team,x,y){
   return unit;
 }
 function reset(chapter=0){
-  const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1}:null;
+  const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
   game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:Infinity,message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
   for(const team of [0,1]){
@@ -731,7 +735,7 @@ function gather(unit,command,dt){
     if(move(unit,city,dt,city.radius+3)){
       const delivered=Math.round(command.load);
       const stock=unit.team===1&&game.free?game.free.enemyStock:game.stock;
-      stock[node.kind]+=delivered;
+      stock[node.kind]+=delivered+(unit.team===1&&node.kind==='food'?civBonus('farm',1):0);
       if(unit.team===0) game.scenario.delivered[node.kind]+=delivered;
       command.load=0;command.returning=false;command.dropoff=null;
       if(unit.orders?.length){unit.command=null;return;}
@@ -740,7 +744,7 @@ function gather(unit,command,dt){
     }
   }else if(move(unit,node,dt,23)){
     unit.workPose=unit.profession||'farmer';
-    const capacity=game.upgrades.storage?24:18;
+    const capacity=unit.team===0&&game.upgrades.storage?24:18;
     command.load=Math.min(capacity,command.load+dt*6);
     command.returning=command.load>=capacity;
   }
@@ -879,7 +883,7 @@ function tick(dt){
       patrol.forEach((unit,i)=>{unit.command={action:'advance',target:{x:696+i*12,y:CROSSING+i*16}};});
     }
   }
-  if(game.time>=game.nextRaid){
+  if(!game.free&&game.time>=game.nextRaid){
     game.nextRaid=game.time+(game.free?difficulty[game.free.config.level].interval*2:game.chapter===1?40:72);
     const convoy=game.chapter===1 && game.units.find(u=>u.kind==='convoy'&&u.hp>0&&!u.delivered);
     const project=game.free&&game.buildings.find(b=>b.kind==='project'&&b.team===0&&b.hp>0&&game.units.some(u=>u.team===1&&u.hp>0&&distance(u,b)<225));
@@ -908,7 +912,7 @@ function tick(dt){
       }
       else if(move(unit,site,dt,site.radius+5)){
         unit.workPose='hammer';
-        const speed=unit.team===0?1+civBonus('construction')+(game.age>=5?.2:0):1;
+        const speed=unit.team===0?1+civBonus('construction')+(game.age>=5?.2:0):1+civBonus('construction',1);
         const gain=Math.min(1-site.progress,dt*speed/structures[site.kind].time);
         site.progress+=gain;
         site.hp=Math.min(site.max,site.hp+gain*site.max*.6);
@@ -918,7 +922,7 @@ function tick(dt){
           site.cooldown=site.kind==='farm'?8:0;
           if(unit.work) harvest(unit,unit.work);
           else unit.command=null;
-          notice(labels[site.kind]+' جاهز.');
+          if(unit.team===0) notice(labels[site.kind]+' جاهز.');
         }
       }
       continue;
@@ -938,7 +942,7 @@ function tick(dt){
       continue;
     }
     if((unit.kind==='worker'||unit.kind==='scout') && !command) continue;
-    const nearby=closestEnemy(unit,unit.raiding?95:64);
+    const nearby=closestEnemy(unit,unit.raiding?95+(unit.team===1?civBonus('vision',1)/2:0):64);
     let intended=command?.target?.hp>0 && !command.target.delivered?command.target:null;
     if(intended && unit.team===0 && command.action==='attack'){
       if(isVisible(intended)) command.lastSeen={x:intended.x,y:intended.y};
@@ -979,7 +983,7 @@ function tick(dt){
     }
     if((b.kind==='keep' || b.kind==='tower') && b.cooldown<=0){
       const target=closestEnemy(b,b.kind==="tower"?153:132,false);
-      if(target){strike(b,target,14+(b.team===0&&b.kind==='tower'?civBonus('tower'):0),true);b.cooldown=1.4;}
+      if(target){strike(b,target,14+(b.kind==='tower'?civBonus('tower',b.team):0),true);b.cooldown=1.4;}
     }
   }
   assignWaitingWorkers();
@@ -2156,7 +2160,7 @@ function updateUI(){
   $('chapter-hint').textContent=game.result?'':chapter?.hint||'';
   if(game.free){
     $('campaign-label').textContent=game.free.config.map==='dry'?'معبر السهل الجاف':'وادي السرو';
-    $('chapter-number').textContent='مواجهة تخيّلية · '+(civilizations[game.free.config.enemy]?.name||'الخصم');
+    $('chapter-number').textContent='مواجهة تخيّلية · '+(civilizations[game.free.config.enemy]?.name||'الخصم')+' · أسلوبه: '+aiStyle().name;
     $('objective').textContent=game.result||freeRuleNames[game.free.config.win];
     $('chapter-detail').textContent=game.free.config.win==='trade'?game.free.playerTrade+' / 72 · الخصم '+game.free.enemyTrade+' / 72':'';
     $('chapter-hint').textContent=game.free.config.win==='project'?'ابحث عصر الحصون، وبعدها اختار أيقونة المشروع في البناء.':'';
@@ -3381,7 +3385,21 @@ const gameAudio=(()=>{
   return {init,levels,play};
 })();
 const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب ٧٢ ذهب من البيع في السوق',project:'كمّل المشروع الحضاري قبل الخصم'};
-const difficulty={easy:{interval:24,raid:3},normal:{interval:17,raid:5},hard:{interval:12,raid:7}};
+// interval: economy/trade step. think: military decisions. ratio: attack only when the wave is this much stronger than the defence.
+const difficulty={
+  easy:{interval:24,raid:3,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3},
+  normal:{interval:17,raid:5,think:3,workers:7,army:12,rich:6,ratio:1.3,guard:2,firstWave:120,minWave:4},
+  hard:{interval:12,raid:7,think:2,workers:9,army:16,rich:10,ratio:1.05,guard:2,firstWave:85,minWave:4}
+};
+// Each enemy civilization plays its own way. target weights: keep, building, economy (workers).
+const aiStyles={
+  egypt:{name:'نَفَس طويل',mix:{guard:3,rider:2,chariot:2,catapult:1},target:{keep:1,building:1,economy:1},wave:1.3,retreat:.3,workers:2},
+  assyria:{name:'حصار',mix:{guard:2,rider:1,chariot:3,catapult:3},target:{keep:1.6,building:1.6,economy:.5},wave:1.1,retreat:.2,tower:true},
+  babylon:{name:'خنق الاقتصاد',mix:{guard:2,rider:3,chariot:2,catapult:1},target:{keep:.8,building:1,economy:2},wave:1,retreat:.35,workers:1},
+  greece:{name:'غارات سريعة',mix:{guard:1,rider:5,chariot:1,catapult:0},target:{keep:.6,building:.8,economy:2.6},wave:.85,retreat:.45},
+  rome:{name:'زحف منظّم',mix:{guard:4,rider:2,chariot:2,catapult:2},target:{keep:1.4,building:1.2,economy:.8},wave:1.2,retreat:.3,tower:true}
+};
+const enemyHome={x:1040,y:470},enemyTowerSite={x:948,y:452};
 let freeOptions=null;
 const freeSaveKey='rise-of-power-free-v1';
 const encodeGame=value=>{
@@ -3465,30 +3483,155 @@ function configureMenu(){
   $('save-free').onclick=saveFree;
   $('free-speed').onclick=()=>{if(game.free){game.free.speed=game.free.speed===1?2:1;updateUI();}};
 }
-function tickFree(dt){
-  const f=game.free,supply=f.enemyStock;
-  if(game.time<f.nextAction)return;
-  const cfg=difficulty[f.config.level];
-  f.nextAction=game.time+cfg.interval;
-  for(const worker of game.units.filter(u=>u.team===1&&u.kind==='worker'&&u.hp>0&&!u.command)){
+function newAI(level){return {nextThink:0,nextWave:difficulty[level]?.firstWave??120,wave:null,waves:0,harass:0};}
+function aiStyle(){return aiStyles[game.free?.config.enemy]||aiStyles.rome;}
+function unitPower(unit){
+  const spec=types[unit.kind];
+  // Ranged units fight longer before they are reached, so range adds to their weight.
+  return spec&&isSoldier(unit)?unit.hp*spec.damage/(spec.interval??.95)*(1+spec.range/200):0;
+}
+// Player strength that would answer an attack on this point: nearby soldiers plus keep and towers in range.
+function defenseAt(point){
+  let power=0;
+  for(const u of game.units) if(u.team===0&&u.hp>0&&distance(u,point)<240) power+=unitPower(u);
+  for(const b of game.buildings){
+    if(b.team!==0||b.hp<=0||b.progress<1||(b.kind!=='keep'&&b.kind!=='tower')) continue;
+    if(distance(b,point)<(b.kind==='tower'?153:132)+40) power+=b.hp*(14+(b.kind==='tower'?civBonus('tower'):0))/1.4;
+  }
+  return power;
+}
+function aiTargets(){
+  const style=aiStyle(),f=game.free,list=[];
+  for(const b of game.buildings){
+    if(b.team!==0||b.hp<=0) continue;
+    const kind=b.kind==='keep'||b.kind==='project'?'keep':'building';
+    let value=b.kind==='keep'?520:b.kind==='project'?700:(b.max||300)*.6;
+    if(b.kind==='keep'&&f.config.win==='keep') value*=1.4;
+    list.push({target:b,kind,value});
+  }
+  for(const u of game.units) if(u.team===0&&u.hp>0&&u.kind==='worker') list.push({target:u,kind:'economy',value:170});
+  for(const t of list){
+    t.defense=defenseAt(t.target);
+    t.score=(style.target[t.kind]||1)*t.value/(1+t.defense/2200)/(1+distance(t.target,enemyHome)/1100);
+  }
+  return list.sort((a,b)=>b.score-a.score);
+}
+function aiRecall(unit){
+  unit.raiding=false;
+  unit.command={action:'move',target:{x:enemyHome.x-40+random()*50,y:enemyHome.y-30+random()*40}};
+}
+function aiAttack(units,entry){
+  for(const u of units){u.raiding=true;u.command={action:'attack',target:entry.target};}
+}
+function aiQueue(kind){
+  const f=game.free,spec=types[kind],camp=building(1,spec.producer);
+  if(!camp||f.recruits.some(job=>job.camp===camp)) return false;
+  if(!Object.entries(spec.cost).every(([k,v])=>f.enemyStock[k]>=v)) return false;
+  for(const [k,v] of Object.entries(spec.cost)) f.enemyStock[k]-=v;
+  f.recruits.push({kind,left:spec.time,camp});
+  return true;
+}
+function aiEconomy(){
+  const f=game.free,supply=f.enemyStock,cfg=difficulty[f.config.level],style=aiStyle();
+  const workers=game.units.filter(u=>u.team===1&&u.kind==='worker'&&u.hp>0);
+  for(const worker of workers.filter(u=>!u.command)){
     const keys=['food','wood','gold','iron'].sort((a,b)=>supply[a]-supply[b]);
     const site=nodes.find(n=>n.x>666&&n.kind===keys[0]);
-    if(site){
-      worker.profession=null;
-      harvest(worker,site);
+    if(site){worker.profession=null;harvest(worker,site);}
+  }
+  const pendingWorkers=f.recruits.filter(job=>job.kind==='worker').length;
+  if(workers.length+pendingWorkers<cfg.workers+(style.workers||0)&&supply.food>=110) aiQueue('worker');
+  // Towers once the first wave is out, so early stock goes to the army.
+  if(style.tower&&f.ai.waves>0&&!game.buildings.some(b=>b.team===1&&b.kind==='tower'&&b.hp>0)&&supply.wood>=85&&supply.iron>=35){
+    supply.wood-=85;supply.iron-=35;
+    const spec=structures.tower,site={x:enemyTowerSite.x,y:enemyTowerSite.y,kind:'tower',team:1,radius:spec.radius,hp:1,max:spec.hp,progress:0,cooldown:0,hit:0};
+    game.buildings.push(site);
+    const builder=workers.sort((a,b)=>distance(a,site)-distance(b,site))[0];
+    if(builder) builder.command={action:'build',target:site};
+  }
+}
+function aiRecruit(){
+  const f=game.free,cfg=difficulty[f.config.level],style=aiStyle();
+  const army=game.units.filter(u=>u.team===1&&u.hp>0&&isSoldier(u)).length+f.recruits.filter(job=>job.kind!=='worker').length;
+  // The army cap grows with match time and with unspent stock, so long games keep escalating.
+  const stock=Object.values(f.enemyStock).reduce((sum,v)=>sum+v,0);
+  if(army>=cfg.army+Math.min(8,Math.floor(game.time/150))+Math.min(cfg.rich,Math.floor(stock/400))) return;
+  const playerSiege=game.units.filter(u=>u.team===0&&u.hp>0&&(u.kind==='catapult'||u.kind==='chariot')).length;
+  const weights=Object.entries(style.mix).map(([kind,w])=>[kind,w+(kind==='rider'&&playerSiege>=2?3:0)]).filter(([kind,w])=>w>0);
+  let roll=random()*weights.reduce((sum,[,w])=>sum+w,0);
+  const order=[];
+  for(const [kind,w] of weights){roll-=w;if(roll<=0&&!order.length)order.push(kind);}
+  for(const [kind] of weights) if(!order.includes(kind)) order.push(kind);
+  let queued=0;
+  for(const kind of order) if(aiQueue(kind)&&++queued>=2) return;
+}
+function aiDefend(soldiers){
+  const base=game.buildings.filter(b=>b.team===1&&b.hp>0);
+  const threats=game.units.filter(u=>u.team===0&&u.hp>0&&u.kind!=='convoy'&&base.some(b=>distance(u,b)<260));
+  if(!threats.length) return false;
+  for(const u of soldiers.filter(u=>!u.raiding)){
+    const threat=threats.reduce((best,t)=>distance(u,t)<distance(u,best)?t:best);
+    if(u.command?.target!==threat) u.command={action:'attack',target:threat};
+  }
+  return true;
+}
+function aiWave(soldiers){
+  const f=game.free,ai=f.ai,cfg=difficulty[f.config.level],style=aiStyle();
+  if(ai.wave){
+    const wave=ai.wave;
+    wave.members=wave.members.filter(u=>u.hp>0&&u.raiding);
+    for(const u of wave.members) if(u.hp<style.retreat*types[u.kind].hp) aiRecall(u);
+    wave.members=wave.members.filter(u=>u.raiding);
+    const power=wave.members.reduce((sum,u)=>sum+unitPower(u),0);
+    if(!wave.members.length||power<wave.start*.35){
+      wave.members.forEach(aiRecall);
+      ai.wave=null;ai.nextWave=game.time+cfg.interval*1.5;
+      return;
     }
+    if(wave.target.hp<=0||wave.target.delivered||wave.members.some(u=>!u.command)){
+      const next=aiTargets()[0];
+      if(next&&power>=next.defense*cfg.ratio*.8){wave.target=next.target;aiAttack(wave.members,next);}
+      else{wave.members.forEach(aiRecall);ai.wave=null;ai.nextWave=game.time+cfg.interval;}
+    }
+    return;
   }
-  const candidates=['guard','rider','chariot','catapult'].filter(kind=>{
-    const spec=types[kind];
-    return building(1,spec.producer)&&Object.entries(spec.cost).every(([k,v])=>supply[k]>=v);
-  });
-  if(candidates.length&&game.units.filter(u=>u.team===1&&isSoldier(u)&&u.hp>0).length<15){
-    const kind=candidates[Math.floor(random()*candidates.length)],spec=types[kind],camp=building(1,spec.producer);
-    for(const [k,v]of Object.entries(spec.cost))supply[k]-=v;
-    f.recruits.push({kind,left:spec.time,camp});
+  if(game.time<ai.nextWave) return;
+  const idle=soldiers.filter(u=>!u.raiding&&u.kind!=='scout'&&(!u.command||u.command.action==='move'||u.command.action==='advance'));
+  const hall=building(1,'hall')||enemyHome;
+  const keepHome=idle.slice().sort((a,b)=>distance(a,hall)-distance(b,hall)).slice(0,cfg.guard);
+  const available=idle.filter(u=>!keepHome.includes(u));
+  if(available.length<cfg.minWave) return;
+  const targets=aiTargets();
+  const power=available.reduce((sum,u)=>sum+unitPower(u),0);
+  // A wave strong enough to take the keep goes straight for it. Each raid that avoided the keep
+  // lowers the bar a little, so a stalemate turns into an all-in push.
+  const patience=Math.max(.65,1-.05*(f.ai.harass||0));
+  const decisive=targets.find(t=>t.target.kind==='keep'&&power>=t.defense*cfg.ratio*1.15*patience);
+  const best=decisive||targets[0];
+  if(!best) return;
+  const forced=game.time>=ai.nextWave+120;
+  if(power<best.defense*cfg.ratio*style.wave&&!forced) return;
+  aiAttack(available,best);
+  ai.harass=best.target.kind==='keep'?0:(ai.harass||0)+1;
+  ai.wave={members:available,target:best.target,start:power};
+  ai.waves++;
+  notice(best.kind==='economy'?'قوات الراية الحمرا بتغير على عمالك!':'قوات الراية الحمرا بتتحرك ناحية '+(labels[best.target.kind]||'مواقعك')+'!');
+}
+function tickFree(dt){
+  const f=game.free,supply=f.enemyStock,cfg=difficulty[f.config.level];
+  f.ai??=newAI(f.config.level);
+  if(game.time>=f.ai.nextThink){
+    f.ai.nextThink=game.time+cfg.think;
+    aiEconomy();
+    aiRecruit();
+    const soldiers=game.units.filter(u=>u.team===1&&u.hp>0&&isSoldier(u));
+    if(!aiDefend(soldiers)) aiWave(soldiers);
   }
+  if(game.time<f.nextAction)return;
+  f.nextAction=game.time+cfg.interval;
   if(f.config.win==='trade'&&supply.wood>=32){
-    supply.wood-=32;supply.gold+=14;f.enemyTrade+=14;
+    const gold=14+civBonus('trade',1);
+    supply.wood-=32;supply.gold+=gold;f.enemyTrade+=gold;
   }
   if(f.config.win==='project'&&supply.wood>=145&&supply.gold>=95&&supply.iron>=75&&!building(1,'project')){
     supply.wood-=145;supply.gold-=95;supply.iron-=75;
