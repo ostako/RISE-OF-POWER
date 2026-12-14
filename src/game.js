@@ -702,7 +702,7 @@ function openMenu(){
   if(!$('chronicle').open) $('chronicle').showModal();
 }
 function reset(chapter=0){
-  combatHeat=0;gameAudio.setMood('battle');gameAudio.setScene({water:'river'});
+  combatHeat=0;gatesCheck={at:-1,value:false};gameAudio.setMood('battle');gameAudio.setScene({water:'river'});
   if(booted) matchStarted=true;
   const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
@@ -1315,11 +1315,19 @@ function tendConvoy(unit,dt){
   }
 }
 // Fights the player can hear raise the music; it settles again over a few seconds.
-let combatHeat=0;
+let combatHeat=0,gatesCheck={at:-1,value:false};
+// Three or more enemy soldiers near the player's buildings switch the music to tension. Checked once a second.
+function enemyAtGates(){
+  if(game.time-gatesCheck.at<1)return gatesCheck.value;
+  const mine=game.buildings.filter(b=>b.team===0&&b.hp>0);
+  const near=game.units.filter(u=>u.team===1&&u.hp>0&&isSoldier(u)&&mine.some(b=>distance(u,b)<260)).length;
+  gatesCheck={at:game.time,value:near>=3};
+  return gatesCheck.value;
+}
 function tick(dt){
   game.time+=dt;
   combatHeat*=Math.exp(-dt/6);
-  if(!game.result) gameAudio.setMood('battle',combatHeat);
+  if(!game.result) gameAudio.setMood('battle',combatHeat,enemyAtGates());
   tickResearch(dt);
   if(game.free){tickFree(dt);completeFreeTraining(dt);}
   const activeCamps=new Set();
@@ -1513,7 +1521,8 @@ function tick(dt){
   }
   if(won||lost){
     game.result=won&&lost?'تعادل':won?'انتصار الراية الزرقا':'سقوط الراية الزرقا';
-    gameAudio.sfx(won&&!lost?'victory':'defeat');gameAudio.setMood('menu');
+    if(won&&!lost) gameAudio.setMood('victory');
+    else{gameAudio.sfx('defeat');gameAudio.setMood('menu');}
     const recruits=Object.values(game.scenario.trained).reduce((sum,count)=>sum+count,0);
     $('report-title').textContent=game.result;
     if(won && !lost && !game.free && game.chapter===0){
@@ -3132,7 +3141,7 @@ const historyMode=(()=>{
     h.result=win?'win':'loss';h.reason=reason;
     if(win){
       if(h.chapter!==0)unlocked=Math.max(unlocked,Math.min(chapters.length-1,h.chapter+1));
-      write(progressKey,unlocked);sound('chapter');
+      write(progressKey,unlocked);gameAudio.setMood('victory');
     }else sound('alarm');
     save();showEnd();updateTimeline();update();
   }

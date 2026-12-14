@@ -1054,12 +1054,17 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   const worker=game.units.find(u=>u.team===0&&u.kind==='worker'&&u.hp>0);
   click(worker.x,worker.y-8);assert(heard.includes('select'),'selecting units answers');
   right(worker.x+60,worker.y);assert(heard.includes('order'),'orders are acknowledged');
-  building(1,'keep').hp=0;step(.2);assert(heard.includes('victory')&&moods.at(-1)==='menu','victory fanfare ends the battle music');
+  moods.length=0;for(let i=0;i<4;i++)spawn('guard',1,building(0,'keep').x+30,building(0,'keep').y+30);
+  const threat=[];gameAudio.setMood=(m,l,t)=>{moods.push(m);threat.push(t);};step(1.2);
+  assert(threat.includes(true),'enemy soldiers at the gates raise the tension music');
+  gameAudio.setMood=(mood)=>{moods.push(mood);};
+  for(const u of game.units) if(u.team===1&&isSoldier(u)) u.hp=0;
+  building(1,'keep').hp=0;step(.2);assert(moods.at(-1)==='victory','a win plays the victory piece');
   moods.length=0;historyMode.open(1);assert(moods.at(-1)==='story','the story has its own music');historyMode.close();
   gameAudio.sfx=sfx;gameAudio.setMood=setMood;
   gameAudio.setMuted(true);
   assert(JSON.parse(localStorage.getItem('rise-of-power-audio-v1')).muted===true&&$('mute').attributes['aria-pressed']==='true','mute is remembered and shown');
   gameAudio.setMuted(false);
   const missing=gameAudio.files().filter(f=>!fileExists(f));
-  assert(!missing.length&&gameAudio.files().includes('assets/audio/theme.mp3')&&gameAudio.files().includes('assets/audio/play.mp3'),'every sound file and both music tracks ship with the game'+(missing.length?': '+missing.join(', '):''));
+  assert(!missing.length&&['theme','play','tension','victory-theme'].every(t=>gameAudio.files().includes('assets/audio/'+t+'.mp3')),'every sound file and all four music tracks ship with the game'+(missing.length?': '+missing.join(', '):''));
 }
