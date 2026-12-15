@@ -556,6 +556,24 @@ function moveToPaintedBases(map){
   game.buildings.forEach(relocate);
   game.units.forEach(relocate);
 }
+// Start buildings that overlap another one or a resource move to the nearest clear ground; the rest stay put.
+// Works back from the workshops, so a crowded hall or keep is freed by moving the lesser building.
+function separateBases(){
+  for(const b of [...game.buildings].reverse()){
+    const others=[...nodes,...game.buildings.filter(o=>o!==b)];
+    const clear=p=>others.every(o=>distance(o,p)>o.radius+b.radius);
+    if(clear(b)) continue;
+    const spot=nearestSpot(b,p=>openGround(p,b.radius)&&clear(p)&&sideOf(p)===b.team&&reachable(b,p));
+    if(spot) Object.assign(b,spot);
+  }
+}
+function nearestSpot(from,fits){
+  for(let r=4;r<=240;r+=4) for(let k=0;k<24;k++){
+    const angle=k*Math.PI/12,p={x:Math.round(from.x+Math.cos(angle)*r),y:Math.round(from.y+Math.sin(angle)*r)};
+    if(fits(p)) return p;
+  }
+  return null;
+}
 function sideOf(p){
   if(p.side!==undefined) return p.side;
   if(game.terrain) return distance(p,game.terrain.anchors[0])<=distance(p,game.terrain.anchors[1])?0:1;
@@ -739,6 +757,7 @@ function reset(chapter=0){
     game.terrain.anchors=[{x:painted.player[0],y:painted.player[1]},{x:painted.enemy[0],y:painted.enemy[1]}];
     moveToPaintedBases(painted);
   }
+  separateBases();
   assignWaitingWorkers();
   $('campaign-chapter').value=String(chapter);
   $('guide-title').textContent=campaign[chapter].name;
@@ -1002,14 +1021,16 @@ function inTerritory(point,kind){
     (city.x<614)===(point.x<614) && distance(city,point)<=townRadius);
   return home || forward || claimedTown;
 }
-function canPlace(point,kind){
-  const {radius}=structures[kind];
-  const safeGround=game.terrain
+function openGround(point,radius){
+  return game.terrain
     ? point.x>=40 && point.x<=WIDTH-40 && point.y>=60 && point.y<=HEIGHT-40 &&
       [[0,0],[radius,0],[-radius,0],[0,radius*.6],[0,-radius*.6]].every(([dx,dy])=>[T_OPEN,T_ROUGH].includes(game.terrain.grid[cellIndex({x:point.x+dx,y:point.y+dy})]))
     : point.x>=48 && point.x<=1232 && point.y>=70 && point.y<=643 && (point.x<=575 || point.x>=704);
+}
+function canPlace(point,kind){
+  const {radius}=structures[kind];
   const citiesTooClose=kind==='town' && game.buildings.some(b=>b.team===0 && b.hp>0 && isCity(b) && distance(point,b)<townSpacing);
-  return safeGround && !citiesTooClose && inTerritory(point,kind) && ![...nodes,...game.buildings.filter(b=>b.hp>0)].some(obj=>distance(obj,point)<obj.radius+radius+12);
+  return openGround(point,radius) && !citiesTooClose && inTerritory(point,kind) && ![...nodes,...game.buildings.filter(b=>b.hp>0)].some(obj=>distance(obj,point)<obj.radius+radius+12);
 }
 function beginBuild(kind){
   if(game.result || game.paused) return;
