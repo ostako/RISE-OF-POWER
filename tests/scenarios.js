@@ -1093,3 +1093,35 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   const missing=gameAudio.files().filter(f=>!fileExists(f));
   assert(!missing.length&&['theme','play','tension','victory-theme'].every(t=>gameAudio.files().includes('assets/audio/'+t+'.mp3')),'every sound file and all four music tracks ship with the game'+(missing.length?': '+missing.join(', '):''));
 }
+{
+  // Start positions: no base building overlaps another building or sits on a resource, on any map or campaign chapter.
+  const ids=['green','dry',...paintedMaps.map(m=>'m'+m.id)],bad=[];
+  let checked=0;
+  const inspect=name=>{
+    const base=game.buildings;
+    for(const [i,b] of base.entries()){
+      for(const other of [...base.slice(i+1),...nodes]){
+        checked++;
+        if(distance(b,other)<=b.radius+other.radius) bad.push(name+': '+b.team+' '+b.kind+' / '+(other.resource?'site '+other.job:other.kind));
+      }
+      const hall=building(b.team,'hall');
+      if(!walkableAt(b)||!reachable(hall,b)||sideOf(b)!==b.team) bad.push(name+': '+b.kind+' is off its own ground');
+      if(b.x<40||b.x>WIDTH-40||b.y<60||b.y>HEIGHT-40) bad.push(name+': '+b.kind+' is off the map');
+    }
+    if(base.length!==9) bad.push(name+': '+base.length+' buildings');
+  };
+  for(const map of ids){freeOptions={player:'egypt',enemy:'rome',map,win:'keep',level:'normal'};reset(0);inspect(map);}
+  assert(ids.length===12&&checked===12*(36+9*12)&&!bad.length,'start buildings stand clear of each other and of resources on all 12 maps'+(bad.length?': '+bad.join(', '):''));
+  bad.length=0;freeOptions=null;
+  for(const chapter of [0,1]){reset(chapter);inspect('campaign '+chapter);}
+  assert(!bad.length,'campaign start buildings stand clear of each other and of resources'+(bad.length?': '+bad.join(', '):''));
+  // Placement is fixed: it must not consume the match's random numbers or differ between two starts.
+  const layout=()=>JSON.stringify(game.buildings.map(b=>[b.kind,b.x,b.y]));
+  freeOptions={player:'egypt',enemy:'rome',map:'m06',win:'keep',level:'normal'};
+  seed=7;reset(0);const first=layout(),after=seed;seed=99;reset(0);
+  const other=layout();seed=7;for(const u of game.units) random();
+  assert(first===other&&seed===after,'start positions are the same every match and leave the random sequence alone');
+  saveFree();freeOptions={...freeOptions,map:'green'};reset(0);
+  assert(loadFree()&&layout()===first,'saved matches keep their building positions');
+  localStorage.removeItem(freeSaveKey);freeOptions=null;reset(0);
+}
