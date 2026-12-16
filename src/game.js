@@ -1531,15 +1531,18 @@ function tick(dt){
     return effect.time>0;
   });
   const escortMission=game.chapter===1;
-  let won=escortMission?game.escort.delivered>=2:!building(1,'keep');
-  let lost=!building(0,'keep')||(escortMission&&game.escort.lost>=2);
+  // Losing the keep ends the match in every free mode; trade and project add a second way to win.
+  const keepFell=!building(0,'keep'),enemyKeepFell=!building(1,'keep');
+  let goalMet=false,enemyGoalMet=false;
   if(game.free?.config.win==='trade'){
-    won=game.free.playerTrade>=72;
-    lost=lost||game.free.enemyTrade>=72;
+    goalMet=game.free.playerTrade>=72;
+    enemyGoalMet=game.free.enemyTrade>=72;
   }else if(game.free?.config.win==='project'){
-    won=game.buildings.some(b=>b.team===0&&b.kind==='project'&&readyCamp(b));
-    lost=lost||game.buildings.some(b=>b.team===1&&b.kind==='project'&&readyCamp(b));
+    goalMet=game.buildings.some(b=>b.team===0&&b.kind==='project'&&readyCamp(b));
+    enemyGoalMet=game.buildings.some(b=>b.team===1&&b.kind==='project'&&readyCamp(b));
   }
+  const won=escortMission?game.escort.delivered>=2:enemyKeepFell||goalMet;
+  const lost=keepFell||enemyGoalMet||(escortMission&&game.escort.lost>=2);
   if(won||lost){
     game.result=won&&lost?'تعادل':won?'انتصار الراية الزرقا':'سقوط الراية الزرقا';
     if(won&&!lost) gameAudio.setMood('victory');
@@ -1551,7 +1554,7 @@ function tick(dt){
       try{localStorage.setItem('rise-of-powers-campaign','1');}catch{}
     }
     $('next-mission').hidden=!(won && !lost && !game.free && game.chapter===0);
-    $('report-note').textContent=game.free?(lost&&!building(0,'keep')?'مقرّك وقع.':freeRuleNames[game.free.config.win]+' · '+(won?'حققت الشرط.':'الخصم حقق الشرط.')):escortMission
+    $('report-note').textContent=game.free?[keepFell&&'مقرّك وقع.',enemyKeepFell&&'مقر الخصم وقع.',goalMet&&freeRuleNames[game.free.config.win]+' · حققت الشرط.',enemyGoalMet&&freeRuleNames[game.free.config.win]+' · الخصم حقق الشرط.'].filter(Boolean).join(' '):escortMission
       ?(won&&!lost?'المؤن وصلت للمخيم والقافلة خلّصت مهمتها.':'القافلة ماقدرتش تكمّل مهمتها.')
       :(won&&lost?'الحصنين وقعوا في نفس المعركة.':won?'حصن الراية الحمرا وقع. فصل طريق القافلة اتفتح.':'حصن الراية الزرقا وقع، ومعركة معبر السرو خلصت.');
     $('report-missions').textContent=game.free?'مواجهة تخيّلية':game.scenario.step+' / '+campaign[game.chapter].steps.length;
@@ -2727,7 +2730,7 @@ function updateUI(){
   if(game.free){
     $('campaign-label').textContent=paintedMap(game.free.config.map)?.title||(game.free.config.map==='dry'?'معبر السهل الجاف':'وادي السرو');
     $('chapter-number').textContent='مواجهة تخيّلية · '+(civilizations[game.free.config.enemy]?.name||'الخصم')+' · أسلوبه: '+aiStyle().name;
-    $('objective').textContent=game.result||freeRuleNames[game.free.config.win];
+    $('objective').textContent=game.result||freeGoal(game.free.config.win);
     $('chapter-detail').textContent=game.free.config.win==='trade'?game.free.playerTrade+' / 72 · الخصم '+game.free.enemyTrade+' / 72':'';
     $('chapter-hint').textContent=game.free.config.win==='project'?'ابحث عصر الحصون، وبعدها اختار أيقونة المشروع في البناء.':'';
     $('chapter-progress').max=72;
@@ -4091,6 +4094,7 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
 
 
 const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب 72 ذهب من البيع في السوق',project:'كمّل المشروع الحضاري قبل الخصم'};
+const freeGoal=win=>freeRuleNames[win]+(win==='keep'?'':'، أو دمّر مقر الخصم');
 // interval: economy/trade step. think: military decisions. ratio: attack only when the wave is this much stronger than the defence.
 const difficulty={
   easy:{interval:24,raid:3,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3,bridgeAt:360},
@@ -4173,7 +4177,7 @@ function configureMenu(){
   function panel(name){
     for(const key of ['timeline','battle','free','settings','civilization'])$(key+'-pane').hidden=key!==name;
   }
-  const rule=()=>{$('free-rule').textContent=freeRuleNames[$('free-win').value];};$('free-win').onchange=rule;rule();
+  const rule=()=>{$('free-rule').textContent=freeGoal($('free-win').value);};$('free-win').onchange=rule;rule();
   $('menu-story').onclick=()=>{if(historyMode.open(0,false,true)) gameAudio.init();};
   $('menu-continue').onclick=()=>{gameAudio.init();historyMode.open(0,true);};
   $('menu-free').onclick=()=>{panel('free');rule();};

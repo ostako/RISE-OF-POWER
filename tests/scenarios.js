@@ -1125,3 +1125,35 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(loadFree()&&layout()===first,'saved matches keep their building positions');
   localStorage.removeItem(freeSaveKey);freeOptions=null;reset(0);
 }
+{
+  // A fallen keep ends the match in every free mode, for either side.
+  const outcome=(win,fall)=>{
+    freeOptions={player:'egypt',enemy:'rome',map:'green',win,level:'normal'};seed=54823;reset(0);
+    fall();tick(1/30);return game.result;
+  };
+  const drop=(...teams)=>()=>{for(const team of teams) building(team,'keep').hp=0;};
+  const note=()=>$('report-note').textContent;
+  for(const win of ['keep','trade','project']){
+    assert(outcome(win,()=>{building(1,'keep').hp=1;})==='',win+' mode: a damaged enemy keep does not end the match');
+    assert(outcome(win,drop(1))==='انتصار الراية الزرقا'&&!$('report').hidden,win+' mode: destroying the enemy keep wins');
+    assert(note()==='مقر الخصم وقع.',win+' mode: the report says the enemy keep fell');
+    assert(outcome(win,drop(0))==='سقوط الراية الزرقا'&&note()==='مقرّك وقع.',win+' mode: losing your keep still loses');
+    assert(outcome(win,drop(0,1))==='تعادل'&&note().includes('مقرّك وقع.')&&note().includes('مقر الخصم وقع.'),win+' mode: both keeps falling together is a draw');
+  }
+  assert(outcome('trade',()=>{game.free.enemyTrade=72;})==='سقوط الراية الزرقا'&&note().includes('الخصم حقق الشرط')&&!note().includes('وقع'),'the enemy still wins by trade with both keeps standing');
+  assert(outcome('trade',()=>{game.free.enemyTrade=72;building(1,'keep').hp=0;})==='تعادل','an enemy that meets its goal as its keep falls gets a draw');
+  // Played through real combat, after a save and load.
+  outcome('project',()=>{});
+  const keep=building(1,'keep');keep.hp=60;
+  for(const u of game.units) if(u.team===1&&isSoldier(u)) u.hp=0;
+  for(let i=0;i<4;i++) spawn('catapult',0,keep.x-170,keep.y+i*12).command={action:'attack',target:keep,lastSeen:{x:keep.x,y:keep.y}};
+  saveFree();assert(loadFree()&&!game.result,'a match with a standing enemy keep loads as still running');
+  for(let i=0;i<30*20&&!game.result;i++) tick(1/30);
+  assert(game.result==='انتصار الراية الزرقا'&&!building(1,'keep'),'catapults that bring the keep down win a project match');
+  $('free-win').value='trade';$('free-win').onchange();
+  assert($('free-rule').textContent.includes('دمّر مقر الخصم')&&!freeGoal('keep').includes('أو'),'the menu tells the player the keep is a second way to win');
+  localStorage.removeItem(freeSaveKey);freeOptions=null;
+  reset(1);building(1,'keep').hp=0;tick(1/30);
+  assert(game.result==='','the escort mission is still decided by its wagons, not the enemy keep');
+  reset(0);
+}
