@@ -36,7 +36,7 @@ main{flex:1;display:flex;flex-direction:column}
 .toolbar-label{font-size:11px;color:var(--muted)}
 .mission{width:min(280px,64%);font-size:13px}.mission strong,.mission small,.mission #chapter-detail{display:block}
 .mission strong{font-size:15px;margin:3px 0}.mission small{color:var(--muted);margin-top:4px;line-height:1.55}
-#chapter-progress{display:block;margin-top:7px;width:100%;height:5px;accent-color:var(--gold)}
+#chapter-progress,#rival-progress{display:block;margin-top:7px;width:100%;height:5px;accent-color:var(--gold)}#rival-progress{accent-color:#e0705a}#rival-progress[hidden]{display:none}
 .report[hidden]{display:none}.report{position:absolute;inset:0;z-index:2;display:grid;place-items:center;background:#141913b8;padding:12px;overflow:auto}
 .report-card{width:min(390px,100%);padding:20px;background:#242a20;border:1px solid var(--gold);border-radius:6px;box-shadow:0 10px 38px #111a}
 .report-card h2{margin:0;color:var(--gold);font-size:23px}.report-card p{margin:9px 0;color:var(--muted);line-height:1.5}

@@ -2727,15 +2727,18 @@ function updateUI(){
   $('objective').textContent=game.result || chapter?.title || 'السيناريو اكتمل';
   $('chapter-detail').textContent=game.result?'':chapter?.detail()||'';
   $('chapter-hint').textContent=game.result?'':chapter?.hint||'';
+  const mine=projectProgress(0),rival=projectProgress(1);
   if(game.free){
     $('campaign-label').textContent=paintedMap(game.free.config.map)?.title||(game.free.config.map==='dry'?'معبر السهل الجاف':'وادي السرو');
     $('chapter-number').textContent='مواجهة تخيّلية · '+(civilizations[game.free.config.enemy]?.name||'الخصم')+' · أسلوبه: '+aiStyle().name;
     $('objective').textContent=game.result||freeGoal(game.free.config.win);
-    $('chapter-detail').textContent=game.free.config.win==='trade'?game.free.playerTrade+' / 72 · الخصم '+game.free.enemyTrade+' / 72':'';
-    $('chapter-hint').textContent=game.free.config.win==='project'?'ابحث عصر الحصون، وبعدها اختار أيقونة المشروع في البناء.':'';
-    $('chapter-progress').max=72;
-    $('chapter-progress').value=game.free.config.win==='trade'?game.free.playerTrade:0;
+    $('chapter-detail').textContent=game.free.config.win==='trade'?game.free.playerTrade+' / 72 · الخصم '+game.free.enemyTrade+' / 72':[mine!==null&&'مشروعك '+Math.floor(mine*100)+'%',rival!==null&&'مشروع الخصم '+Math.floor(rival*100)+'%'].filter(Boolean).join(' · ');
+    $('chapter-hint').textContent=game.free.config.win!=='project'||game.result?'':rival!==null?'الخصم بيبني مشروعه جنب عاصمته. اهدمه قبل ما يكمّل.':'ابحث عصر الحصون، وبعدها اختار أيقونة المشروع في البناء.';
+    $('chapter-progress').max=game.free.config.win==='project'?1:72;
+    $('chapter-progress').value=game.free.config.win==='trade'?game.free.playerTrade:mine||0;
   }
+  $('rival-progress').hidden=rival===null;
+  $('rival-progress').value=rival||0;
   const bridge=game.bridge;
   $('bridge-status').textContent=bridge.contested?'المعبر متنازع عليه':bridge.challenger===0?'الراية الزرقا بتسيطر على المعبر…':bridge.challenger===1?'الراية الحمرا بتسيطر على المعبر…':bridge.owner===0?'المعبر للراية الزرقا · +12 دهب':bridge.owner===1?'المعبر للراية الحمرا':'المعبر محايد';
   $('bridge-progress').hidden=bridge.challenger===null||Boolean(game.terrain);
@@ -4367,9 +4370,38 @@ function aiWave(soldiers){
   gameAudio.sfx('alarm');
   notice(best.kind==='economy'?'قوات الراية الحمرا بتغير على عمالك!':'قوات الراية الحمرا بتتحرك ناحية '+(labels[best.target.kind]||'مواقعك')+'!');
 }
+// In project mode the enemy climbs to the project's age under the player's rules: same price, time, city and crossing.
+function aiAge(dt){
+  const f=game.free,supply=f.enemyStock;
+  f.enemyAge??=0;
+  if(f.enemyAge>=structures.project.age) return;
+  const {cost,time}=ages[f.enemyAge+1],hasCity=readyCities(1).length>0;
+  if(f.enemyResearch>0){
+    if(!hasCity){
+      for(const [key,n] of Object.entries(cost)) supply[key]+=n;
+      f.enemyResearch=0;
+      return;
+    }
+    f.enemyResearch-=dt;
+    if(f.enemyResearch<=0) f.enemyAge++;
+    return;
+  }
+  if(!hasCity||(f.enemyAge===1&&!game.terrain&&game.bridge.owner!==1)) return;
+  // A fifth worker comes first: research at kick-off would eat the food and stunt the economy.
+  if(game.units.filter(u=>u.team===1&&u.kind==='worker'&&u.hp>0).length<5) return;
+  if(!Object.entries(cost).every(([key,n])=>supply[key]>=n)) return;
+  for(const [key,n] of Object.entries(cost)) supply[key]-=n;
+  f.enemyResearch=time;
+}
+// How far a team's civic project is, from 0 to 1, or null when it has none standing.
+function projectProgress(team){
+  const sites=game.buildings.filter(b=>b.team===team&&b.kind==='project'&&b.hp>0);
+  return sites.length?Math.max(...sites.map(b=>b.progress)):null;
+}
 function tickFree(dt){
   const f=game.free,supply=f.enemyStock,cfg=difficulty[f.config.level];
   f.ai??=newAI(f.config.level);
+  if(f.config.win==='project') aiAge(dt);
   if(game.time>=f.ai.nextThink){
     f.ai.nextThink=game.time+cfg.think;
     aiEconomy();
@@ -4383,13 +4415,15 @@ function tickFree(dt){
     const gold=14+civBonus('trade',1);
     supply.wood-=32;supply.gold+=gold;f.enemyTrade+=gold;
   }
-  if(f.config.win==='project'&&supply.wood>=145&&supply.gold>=95&&supply.iron>=75&&!building(1,'project')){
+  if(f.config.win==='project'&&f.enemyAge>=structures.project.age&&supply.wood>=145&&supply.gold>=95&&supply.iron>=75&&!building(1,'project')){
     supply.wood-=145;supply.gold-=95;supply.iron-=75;
     const spot=game.terrain?snapToGround({x:aiHome().x+50,y:aiHome().y-110}):{x:1120,y:365};
     const spec=structures.project,site={x:spot.x,y:spot.y,kind:'project',team:1,radius:spec.radius,hp:spec.hp,max:spec.hp,progress:0,cooldown:0,hit:0};
     game.buildings.push(site);
     const builder=game.units.find(u=>u.kind==='worker'&&u.team===1&&u.hp>0);
     if(builder)builder.command={action:'build',target:site};
+    gameAudio.sfx('alarm');
+    notice('الخصم بدأ مشروعه الحضاري! اهدمه قبل ما يكمّل.');
   }
 }
 function completeFreeTraining(dt){
