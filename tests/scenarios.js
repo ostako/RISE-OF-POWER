@@ -1157,3 +1157,62 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(game.result==='','the escort mission is still decided by its wagons, not the enemy keep');
   reset(0);
 }
+{
+  // Enemy civic project: it needs the same age as the player's, starts with an alert, and shows its progress.
+  const heard=[],sfx=gameAudio.sfx;gameAudio.sfx=type=>{heard.push(type);return true;};
+  const begin=(map='green',win='project')=>{
+    freeOptions={player:'egypt',enemy:'rome',map,win,level:'normal'};seed=54823;reset(0);
+    Object.assign(game.free.enemyStock,{food:900,wood:900,gold:900,iron:900});game.free.ai.nextThink=Infinity;game.free.ai.nextWave=Infinity;heard.length=0;
+    game.units=game.units.filter(u=>u.team===0||u.kind==='worker');
+    spawn('worker',1,building(1,'hall').x+20,building(1,'hall').y+40);
+  };
+  const act=()=>{game.free.nextAction=0;tickFree(0);};
+  const run=seconds=>{for(let i=0;i<seconds*10;i++) tickFree(.1);};
+  const site=()=>building(1,'project'),stock=()=>game.free.enemyStock;
+  begin();act();
+  assert(!site()&&game.free.enemyAge===0,'a rich enemy cannot start its project in the first age');
+  assert(stock().food===855&&stock().gold===870,'the enemy pays the player\'s price for the second age');
+  run(8.8);assert(game.free.enemyAge===0,'enemy research takes the player\'s time');
+  run(.4);assert(game.free.enemyAge===1&&!site(),'the second age alone does not open the project');
+  game.bridge.owner=0;run(20);act();
+  assert(game.free.enemyAge===1&&!site(),'on the classic maps the enemy needs the crossing for the third age, as the player does');
+  game.bridge.owner=1;run(6);
+  updateUI();assert($('rival-progress').hidden&&$('chapter-detail').textContent==='','no progress bar before the enemy starts');
+  saveFree();assert(loadFree()&&game.free.enemyAge===1&&game.free.enemyResearch>4&&game.free.enemyResearch<6,'enemy research survives a save');
+  heard.length=0;game.message='';run(5.5);act();
+  assert(game.free.enemyAge===2&&site(),'the third age opens the enemy project');
+  assert(game.message.includes('الخصم بدأ مشروعه')&&heard.includes('alarm'),'the player is warned when the enemy project starts');
+  updateUI();assert(!$('rival-progress').hidden&&$('rival-progress').value===0&&$('chapter-hint').textContent.includes('اهدمه'),'the enemy project bar appears at once');
+  heard.length=0;act();assert(!heard.length&&game.buildings.filter(b=>b.kind==='project').length===1,'one project, one warning');
+  site().progress=.428;
+  game.buildings.push({kind:'project',team:0,x:400,y:430,hp:100,max:430,radius:40,progress:.25,cooldown:0,hit:0});
+  saveFree();loadFree();
+  assert($('rival-progress').value===.428&&$('chapter-progress').value===.25&&$('chapter-progress').max===1&&$('chapter-detail').textContent==='مشروعك 25% · مشروع الخصم 42%','both projects show their own progress, also after loading');
+  site().hp=0;updateUI();
+  assert($('rival-progress').hidden&&$('chapter-detail').textContent==='مشروعك 25%','destroying the enemy project clears its bar');
+
+  begin();act();building(1,'hall').hp=0;run(1);
+  assert(game.free.enemyAge===0&&stock().food===900&&stock().gold===900,'losing its city cancels enemy research and refunds it');
+  run(20);assert(game.free.enemyAge===0,'without a city the enemy cannot research');
+  begin();delete game.free.enemyAge;delete game.free.enemyResearch;saveFree();loadFree();run(1);
+  assert(game.free.enemyAge===0&&game.free.enemyResearch>0,'matches saved before this rule go on from the first age');
+  begin('m06');act();run(9.1);run(11.2);act();
+  assert(game.free.enemyAge===2&&site(),'painted maps have no crossing to hold');
+  for(const win of ['keep','trade']){
+    begin('green',win);act();updateUI();
+    assert(!game.free.enemyAge&&stock().food===900&&$('rival-progress').hidden,win+' mode: the enemy does not pay for ages');
+  }
+  // A whole match, without help: the enemy ages, builds, warns and wins by its project.
+  freeOptions={player:'egypt',enemy:'rome',map:'green',win:'project',level:'easy'};seed=54823;reset(0);
+  let warned=0,aged=0,shown=0;
+  for(let i=0;i<30*400&&!game.result;i++){
+    building(0,'keep').hp=560;tick(1/30);
+    if(!aged&&game.free.enemyAge===2) aged=game.time;
+    if(!warned&&site()) warned=game.time;
+    if(site()) shown=Math.max(shown,$('rival-progress').value);
+    if(i%5===0) updateUI();
+  }
+  assert(game.result==='سقوط الراية الزرقا'&&aged>0&&warned>aged&&game.time-warned>25&&shown>.9,'in a full match the enemy reaches the age, then starts, and the bar fills before it wins');
+  gameAudio.sfx=sfx;localStorage.removeItem(freeSaveKey);freeOptions=null;reset(0);updateUI();
+  assert($('rival-progress').hidden,'the campaign shows no enemy project bar');
+}
