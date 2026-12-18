@@ -803,6 +803,7 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   freeMatch('rome');
   const hall=building(1,'hall');
   const intruder=spawn('guard',0,hall.x-60,hall.y);
+  refreshVisibility();
   game.free.ai.nextThink=0;tickFree(0);
   const defenders=game.units.filter(u=>u.team===1&&isSoldier(u)&&u.hp>0);
   assert(defenders.every(u=>u.command?.target===intruder),'AI soldiers answer an attack on their base');
@@ -1215,4 +1216,108 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(game.result==='سقوط الراية الزرقا'&&aged>0&&warned>aged&&game.time-warned>25&&shown>.9,'in a full match the enemy reaches the age, then starts, and the bar fills before it wins');
   gameAudio.sfx=sfx;localStorage.removeItem(freeSaveKey);freeOptions=null;reset(0);updateUI();
   assert($('rival-progress').hidden,'the campaign shows no enemy project bar');
+}
+{
+  // Enemy vision: it picks only targets it has seen, and remembers where it last saw them.
+  const begin=(map='green',level='hard',enemy='rome')=>{freeOptions={player:'egypt',enemy,map,win:'keep',level};seed=54823;reset(0);};
+  const think=()=>{game.free.ai.nextThink=0;tickFree(0);};
+  const clear=team=>{game.units=game.units.filter(u=>u.team!==team);};
+  const reach=source=>visionRadius(source)+25;
+  // Counts attack orders on things no enemy has ever been near enough to see, without using the game's own sight code.
+  const play=seconds=>{
+    const known=new Set(),checked=new Set();let blind=0,orders=0;
+    for(let i=0;i<seconds*20&&!game.result;i++){
+      building(0,'keep').hp=560;
+      const eyes=[...game.units,...game.buildings].filter(s=>s.team===1&&s.hp>0&&!(s.progress<1));
+      for(const t of [...game.units,...game.buildings]) if(t.team===0&&!known.has(t)&&(t.attackAt||eyes.some(e=>distance(e,t)<=reach(e)))) known.add(t);
+      tick(1/20);
+      for(const u of game.units) if(u.team===1&&u.command?.action==='attack'&&!checked.has(u.command)){checked.add(u.command);orders++;if(!known.has(u.command.target)) blind++;}
+    }
+    return {blind,orders};
+  };
+  for(const [map,seconds] of [['green',200],['dry',200],['m06',240]]){
+    begin(map);const {blind,orders}=play(seconds);
+    assert(orders>0&&blind===0,map+': every enemy attack order is on something it has seen');
+  }
+
+  begin();
+  assert(!aiTargets().length,'the enemy knows no target at kick-off');
+  const hidden={kind:'farm',team:0,x:120,y:600,hp:155,max:155,radius:26,progress:1,cooldown:8,hit:0};
+  game.buildings.push(hidden);refreshVisibility();
+  for(let i=0;i<6;i++) spawn('rider',1,1000+i*8,450);
+  game.time=difficulty.hard.firstWave;game.message='';think();
+  const wave=game.free.ai.wave;
+  assert(wave&&!wave.target&&wave.members.every(u=>u.raiding&&u.command.action==='advance'),'with nothing seen the first wave marches out to scout');
+  assert(game.message.includes('تدوّر'),'the player hears that the enemy is searching');
+  saveFree();loadFree();
+  assert(game.free.ai.wave.spot&&!game.free.ai.wave.target&&!aiTargets().length,'a scouting wave survives a save');
+  for(let i=0;i<30*60&&!game.free.ai.wave?.target;i++) tick(1/30);
+  assert(game.free.ai.wave?.target?.sighted,'a scouting wave attacks what it finds');
+  assert(!aiTargets().some(t=>t.target.kind==='farm'),'a building nobody passed stays unknown');
+
+  // Memory: a worker that slips away is looked for where it was last seen.
+  begin();clear(0);clear(1);
+  const worker=spawn('worker',0,780,600),hunter=spawn('guard',1,880,600);
+  refreshVisibility();
+  assert(aiTargets()[0]?.target===worker,'a worker in sight is a target');
+  worker.x=300;worker.y=150;refreshVisibility();
+  hunter.x=1150;refreshVisibility();
+  assert(worker.sighted===null,'a spot that is looked at and found empty is forgotten');
+  worker.x=780;worker.y=600;hunter.x=880;refreshVisibility();
+  hunter.x=1200;refreshVisibility();worker.x=300;worker.y=150;refreshVisibility();
+  const seenAt=worker.sighted;
+  assert(seenAt?.x===780&&aiTargets()[0]?.target===worker,'a worker out of sight is remembered at its last known place');
+  saveFree();loadFree();
+  const runner=game.units.find(u=>u.kind==='worker'),chaser=game.units.find(u=>u.team===1);
+  assert(runner.sighted.x===780&&runner.sighted.y===600,'the enemy memory survives a save');
+  game.free.ai.nextThink=Infinity;aiAttack([chaser],{target:runner});
+  for(let i=0;i<30*10&&chaser.command;i++) tick(1/30);
+  assert(!chaser.command&&!runner.sighted&&chaser.x>700,'the hunter checks the last known place, finds nothing and gives up');
+
+  // Defence: only soldiers it has seen count.
+  begin();
+  for(let i=0;i<5;i++) spawn('guard',0,200+i*8,230);
+  refreshVisibility();
+  const keep=building(0,'keep');
+  assert(defenseAt(keep)===0,'an unseen garrison is not counted');
+  const spy=spawn('scout',1,320,230);refreshVisibility();spy.hp=0;refreshVisibility();
+  assert(defenseAt(keep)>10000,'a garrison once seen is remembered');
+
+  // With the keep known but too strong it raids for workers; once it has settled on the keep it waits for that push.
+  const gather=(harass,hp)=>{
+    begin('green','hard','egypt');clear(0);clear(1);
+    for(let i=0;i<6;i++) spawn('guard',1,1000+i*14,450);
+    const mark=building(0,'keep');mark.hp=mark.max=hp;mark.sighted={x:mark.x,y:mark.y,at:0};
+    game.free.ai.harass=harass;game.time=difficulty.hard.firstWave;think();
+    return game.free.ai;
+  };
+  const raid=gather(0,3000);
+  assert(raid.wave&&!raid.wave.target&&nodes.some(n=>n.side===0&&n.x===raid.wave.spot.x&&n.y===raid.wave.spot.y),'too weak for the known keep, the enemy looks for workers at the resource sites');
+  const push=gather(9,900);
+  assert(!push.wave,'a planned push on the keep is not traded for a scouting trip');
+  game.time+=120;think();
+  assert(push.wave?.target===building(0,'keep'),'the planned push goes for the keep');
+
+  // Siege from beyond its sight still draws an answer, and a lost intruder does not freeze the enemy.
+  begin('green','normal');clear(0);
+  const barracks=building(1,'barracks'),siege=spawn('catapult',0,barracks.x-190,barracks.y-40);
+  clear(1);const guard=spawn('guard',1,1130,560);
+  refreshVisibility();
+  assert(!enemySees(siege),'the catapult outranges the base\'s sight');
+  think();assert(!guard.command,'an unseen catapult draws no answer before it fires');
+  strike(siege,barracks,43,true);refreshVisibility();think();
+  assert(guard.command?.target===siege,'a shot gives the shooter away');
+  for(let i=0;i<30*12&&siege.hp>=types.catapult.hp;i++) tick(1/30);
+  assert(siege.hp<types.catapult.hp,'the defender finds and hits the catapult');
+  siege.x=100;siege.y=600;game.time+=defendMemory;
+  assert(!aiDefend([guard]),'the base stands down once the intruder is long gone');
+
+  // Saves from before this rule hold no sightings.
+  begin();play(difficulty.hard.firstWave+20);
+  for(const t of [...game.units,...game.buildings]) delete t.sighted;
+  saveFree();loadFree();play(30);
+  assert(game.units.some(u=>u.team===1&&u.raiding),'a match saved before this rule goes on');
+  localStorage.removeItem(freeSaveKey);freeOptions=null;
+  reset(0);for(let i=0;i<60;i++) tick(1/30);
+  assert(![...game.units,...game.buildings].some(t=>t.sighted)&&!enemySight.some(Boolean),'the campaign keeps no enemy memory');
 }

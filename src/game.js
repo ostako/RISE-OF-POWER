@@ -786,11 +786,24 @@ function fogIndex({x,y}){
 function isVisible(point){
   return Boolean(game.visibility.visible[fogIndex(point)]);
 }
+// What the free-match enemy sees right now. Rebuilt on every refresh, so saves leave it out.
+const enemySight=new Uint8Array(fogWidth*fogHeight);
+function enemySees(point){
+  return Boolean(enemySight[fogIndex(point)]);
+}
+// The enemy remembers where it last saw each player unit and building, until it looks there again and finds nothing.
+function rememberSightings(){
+  for(const thing of [...game.buildings,...game.units]){
+    if(thing.team!==0) continue;
+    if(enemySees(thing)) thing.sighted={x:thing.x,y:thing.y,at:game.time};
+    else if(thing.sighted&&enemySees(thing.sighted)) thing.sighted=null;
+  }
+}
 function refreshVisibility(){
   const {seen,visible}=game.visibility;
-  visible.fill(0);
+  visible.fill(0);enemySight.fill(0);
   for(const source of [...game.buildings,...game.units]){
-    if(source.team!==0 || source.hp<=0 || source.delivered || source.progress<1) continue;
+    if((source.team!==0&&!game.free) || source.hp<=0 || source.delivered || source.progress<1) continue;
     const radius=visionRadius(source);
     const left=Math.max(0,Math.floor((source.x-radius)/fogStepX));
     const right=Math.min(fogWidth-1,Math.floor((source.x+radius)/fogStepX));
@@ -800,13 +813,16 @@ function refreshVisibility(){
       for(let col=left;col<=right;col++){
         const dx=(col+.5)*fogStepX-source.x,dy=(row+.5)*fogStepY-source.y;
         if(dx*dx+dy*dy>radius*radius) continue;
-        visible[row*fogWidth+col]=seen[row*fogWidth+col]=1;
+        const cell=row*fogWidth+col;
+        if(source.team===0) visible[cell]=seen[cell]=1;
+        else enemySight[cell]=1;
       }
     }
   }
   for(const building of game.buildings){
     if(building.team===1 && isVisible(building)) building.knownStanding=building.hp>0;
   }
+  if(game.free) rememberSightings();
   paintFogTexture();
   game.visibility.next=game.time+.14;
 }
@@ -1188,6 +1204,8 @@ function closestEnemy(source,range,includeBuildings=true){
 function strike(source,target,damage,ranged){
   const wasAlive=target.hp>0;
   source.attackAt=game.time;
+  // A shot gives its shooter away, even from beyond the enemy's sight.
+  if(game.free&&source.team===0) source.sighted={x:source.x,y:source.y,at:game.time};
   const direction=Math.sign(target.x-source.x);
   if(direction) source.facing=direction;
   target.hitDirection=direction || 1;
@@ -1473,6 +1491,13 @@ function tick(dt){
         unit.command=target?{action:unit.kind==='worker'?'move':'advance',target}:null;
         intended=null;
       }
+    }
+    if(intended && unit.team===1 && game.free && command.action==='attack' && !enemySees(intended)){
+      // Out of sight: go to where the target was last seen, fighting whatever is met on the way.
+      const spot=intended.sighted;
+      if(nearby) engage(unit,nearby,dt);
+      else if(!spot || move(unit,spot,dt,3)) unit.command=null;
+      continue;
     }
     const screening=intended && !intended.unit ? closestEnemy(unit,58,false) : null;
     const target=screening || (unit.raiding && nearby ? nearby : intended || nearby);
@@ -4213,33 +4238,42 @@ function unitPower(unit){
   // Ranged units fight longer before they are reached, so range adds to their weight.
   return spec&&isSoldier(unit)?unit.hp*spec.damage/(spec.interval??.95)*(1+spec.range/200):0;
 }
-// Player strength that would answer an attack on this point: nearby soldiers plus keep and towers in range.
+// Player strength the enemy knows of that would answer an attack on this point: nearby soldiers plus keep and towers in range.
 function defenseAt(point){
   let power=0;
-  for(const u of game.units) if(u.team===0&&u.hp>0&&distance(u,point)<240) power+=unitPower(u);
+  for(const u of game.units) if(u.team===0&&u.hp>0&&u.sighted&&distance(u.sighted,point)<240) power+=unitPower(u);
   for(const b of game.buildings){
-    if(b.team!==0||b.hp<=0||b.progress<1||(b.kind!=='keep'&&b.kind!=='tower')) continue;
+    if(b.team!==0||b.hp<=0||!b.sighted||b.progress<1||(b.kind!=='keep'&&b.kind!=='tower')) continue;
     if(distance(b,point)<(b.kind==='tower'?153:132)+40) power+=b.hp*(14+(b.kind==='tower'?civBonus('tower'):0))/1.4;
   }
   return power;
 }
+// Only what the enemy has seen, judged from where it last saw it.
 function aiTargets(){
   const style=aiStyle(),f=game.free,list=[];
   for(const b of game.buildings){
-    if(b.team!==0||b.hp<=0) continue;
+    if(b.team!==0||b.hp<=0||!b.sighted) continue;
     const kind=b.kind==='keep'||b.kind==='project'?'keep':'building';
     let value=b.kind==='keep'?520:b.kind==='project'?700:(b.max||300)*.6;
     if(b.kind==='keep'&&f.config.win==='keep') value*=1.4;
     list.push({target:b,kind,value});
   }
-  for(const u of game.units) if(u.team===0&&u.hp>0&&u.kind==='worker') list.push({target:u,kind:'economy',value:170});
+  for(const u of game.units) if(u.team===0&&u.hp>0&&u.kind==='worker'&&u.sighted) list.push({target:u,kind:'economy',value:170});
+  const home=aiHome();
   for(const t of list){
-    t.defense=defenseAt(t.target);
-    t.score=(style.target[t.kind]||1)*t.value/(1+t.defense/2200)/(1+distance(t.target,aiHome())/1100);
+    t.defense=defenseAt(t.target.sighted);
+    t.score=(style.target[t.kind]||1)*t.value/(1+t.defense/2200)/(1+distance(t.target.sighted,home)/1100);
   }
   // On painted maps a target across water waits for a bridge.
-  const home=aiHome();
-  return list.filter(t=>!game.terrain||reachable(home,t.target)).sort((a,b)=>b.score-a.score);
+  return list.filter(t=>!game.terrain||reachable(home,t.target.sighted)).sort((a,b)=>b.score-a.score);
+}
+// Where to look when no known target is worth attacking. Start positions and resources are fixed on every map, so
+// the enemy may know them: the player's start until it has been seen, then one resource site after another.
+function aiScout(beatable){
+  const keep=building(0,'keep'),home=aiHome();
+  const places=(keep&&!keep.sighted?[keep]:nodes.filter(n=>n.side===0)).filter(p=>!game.terrain||reachable(home,p));
+  const options=places.map(({x,y})=>({target:null,spot:{x,y},kind:'scout',defense:defenseAt({x,y})})).filter(beatable);
+  return options[game.free.ai.waves%options.length];
 }
 function aiRecall(unit){
   unit.raiding=false;
@@ -4247,7 +4281,7 @@ function aiRecall(unit){
   unit.command={action:'move',target:snapToGround({x:home.x-40+random()*50,y:home.y-30+random()*40})};
 }
 function aiAttack(units,entry){
-  for(const u of units){u.raiding=true;u.command={action:'attack',target:entry.target};}
+  for(const u of units){u.raiding=true;u.command=entry.target?{action:'attack',target:entry.target}:{action:'advance',target:entry.spot};}
 }
 function aiQueue(kind){
   const f=game.free,spec=types[kind],camp=building(1,spec.producer);
@@ -4317,12 +4351,14 @@ function aiRecruit(){
   if(army>=6&&!leaderCount(1)&&aiQueue('leader')) queued++;
   for(const kind of order) if(aiQueue(kind)&&++queued>=2) return;
 }
+// Seconds the base stays on alert for an intruder it lost sight of.
+const defendMemory=10;
 function aiDefend(soldiers){
   const base=game.buildings.filter(b=>b.team===1&&b.hp>0);
-  const threats=game.units.filter(u=>u.team===0&&u.hp>0&&u.kind!=='convoy'&&base.some(b=>distance(u,b)<260));
+  const threats=game.units.filter(u=>u.team===0&&u.hp>0&&u.kind!=='convoy'&&u.sighted&&game.time-u.sighted.at<defendMemory&&base.some(b=>distance(u.sighted,b)<260));
   if(!threats.length) return false;
   for(const u of soldiers.filter(u=>!u.raiding)){
-    const threat=threats.reduce((best,t)=>distance(u,t)<distance(u,best)?t:best);
+    const threat=threats.reduce((best,t)=>distance(u,t.sighted)<distance(u,best.sighted)?t:best);
     if(u.command?.target!==threat) u.command={action:'attack',target:threat};
   }
   return true;
@@ -4340,9 +4376,11 @@ function aiWave(soldiers){
       ai.wave=null;ai.nextWave=game.time+cfg.interval*1.5;
       return;
     }
-    if(wave.target.hp<=0||wave.target.delivered||wave.members.some(u=>!u.command)){
-      const next=aiTargets()[0];
-      if(next&&power>=next.defense*cfg.ratio*.8){wave.target=next.target;aiAttack(wave.members,next);}
+    if(!wave.target||wave.target.hp<=0||wave.target.delivered||wave.members.some(u=>!u.command)){
+      const next=aiTargets()[0],beats=defense=>power>=defense*cfg.ratio*.8;
+      if(next&&beats(next.defense)){wave.target=next.target;aiAttack(wave.members,next);}
+      // A scouting wave marches on until it arrives or meets too much.
+      else if(!wave.target&&wave.spot&&beats(defenseAt(wave.spot))&&wave.members.every(u=>u.command&&!u.blocked)) return;
       else{wave.members.forEach(aiRecall);ai.wave=null;ai.nextWave=game.time+cfg.interval;}
     }
     return;
@@ -4359,16 +4397,19 @@ function aiWave(soldiers){
   // lowers the bar a little, so a stalemate turns into an all-in push.
   const patience=Math.max(.65,1-.05*(f.ai.harass||0));
   const decisive=targets.find(t=>t.target.kind==='keep'&&power>=t.defense*cfg.ratio*1.15*patience);
-  const best=decisive||targets[0];
+  const beatable=t=>power>=t.defense*cfg.ratio*style.wave;
+  let best=decisive||targets[0];
+  // A planned push on the keep is not traded for a scouting trip.
+  if(!decisive&&!(best&&beatable(best))) best=aiScout(beatable)||best;
   if(!best) return;
   const forced=game.time>=ai.nextWave+120;
-  if(power<best.defense*cfg.ratio*style.wave&&!forced) return;
+  if(!beatable(best)&&!forced) return;
   aiAttack(available,best);
-  ai.harass=best.target.kind==='keep'?0:(ai.harass||0)+1;
-  ai.wave={members:available,target:best.target,start:power};
+  ai.harass=best.target?.kind==='keep'?0:(ai.harass||0)+1;
+  ai.wave={members:available,target:best.target,spot:best.spot,start:power};
   ai.waves++;
   gameAudio.sfx('alarm');
-  notice(best.kind==='economy'?'قوات الراية الحمرا بتغير على عمالك!':'قوات الراية الحمرا بتتحرك ناحية '+(labels[best.target.kind]||'مواقعك')+'!');
+  notice(best.kind==='scout'?'قوات الراية الحمرا طالعة تدوّر على مواقعك!':best.kind==='economy'?'قوات الراية الحمرا بتغير على عمالك!':'قوات الراية الحمرا بتتحرك ناحية '+(labels[best.target.kind]||'مواقعك')+'!');
 }
 // In project mode the enemy climbs to the project's age under the player's rules: same price, time, city and crossing.
 function aiAge(dt){
