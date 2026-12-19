@@ -3209,9 +3209,17 @@ const historyMode=(()=>{
   }
   const villages=['القرية العليا','قرية المرعى','قرية المصب'];
   const trades={water:'صناعة الأوعية',shelter:'النجارة',field:'العناية بالتربة',forage:'جمع المؤن'};
+  // The next generation lives on the line of seeds reserved in the first season: each seed leaves
+  // three food after the families ate, and every two leave one grain, the rates of the first harvest.
+  const nextSeason=seed=>({seed,food:seed*3,grain:Math.floor(seed/2)});
+  function seasonReport(){
+    const s=h.valley.harvest;
+    if(!s)return '';
+    return s.seed?'البذور المحجوزة '+s.seed+'، فالجيل الجديد لقى في المخزن '+s.food+' غذاء و'+s.grain+' حبوب. ':'ماحجزتش بذور، فالجيل الجديد لقى المخزن من غير غذاء ولا حبوب. ';
+  }
   function valleySummary(){
     const v=h.valley;
-    return v.apprentice+' ورث مهارة '+v.skill+'. '+v.grazing+' في قرية المرعى. دخل المخزن '+v.wool+' صوف. '+v.agreement+'. حصص الماء من أعلى الوادي للمصب '+v.water.join(' / ')+'.';
+    return seasonReport()+v.apprentice+' ورث مهارة '+v.skill+'. '+v.grazing+' في قرية المرعى. دخل المخزن '+v.wool+' صوف. '+v.agreement+'. حصص الماء من أعلى الوادي للمصب '+v.water.join(' / ')+'.';
   }
   function beginGeneration(){
     const storehouse=completed('granary')[0];
@@ -3232,7 +3240,7 @@ const historyMode=(()=>{
       options=ids.map((name,i)=>[String(i),'أسرة '+name+' · '+trades[h.night?.jobs?.[i]||'field']]);
     }else if(v.phase==='graze'){
       title='بعد عشرين سنة · القطيع عند حقل الجار';
-      detail=v.apprentice+' اتعلّم '+v.skill+'. اختار بين ممر حوالين الحقل وحصّة للراعي المشترك.';
+      detail=seasonReport()+v.apprentice+' اتعلّم '+v.skill+'. اختار بين ممر حوالين الحقل وحصّة للراعي المشترك.';
       options=[['path','جهّز ممر رعي · '+corridorWood+' خشب'],['share','اتفق مع راعٍ مشترك · 3 غذاء']];
     }else if(v.phase==='trade'){
       title='يوم السوق · أول تبادل';
@@ -3261,6 +3269,10 @@ const historyMode=(()=>{
           const i=Number(id);
           v.skill=trades[h.night?.jobs?.[i]||'field'];v.apprentice='متدرّب أسرة '+ids[i];
           h.units[i].name=v.apprentice;h.units[i].role=v.skill;
+          if(h.flags.initialSeed!==undefined){
+            v.harvest=nextSeason(h.flags.initialSeed);
+            h.stock.food=v.harvest.food;h.stock.grain=v.harvest.grain;
+          }
           v.phase='graze';
         }else if(phase==='graze'){
           v.grazing=id==='path'?'حق مرور القطيع حول الحقل':'حق الرعي المشترك';v.phase='trade';
@@ -3551,7 +3563,7 @@ const historyMode=(()=>{
       const status=()=>{
         const n=Number($('seed-slider').value);
         const food=counter('food')+counter('grain')-n;
-        $('seed-estimate').textContent=n+' للبذر · مؤن لنحو '+Math.min(limit('food'),food)+' يوم قرية · '+n*2+' مساحة مزروعة';
+        $('seed-estimate').textContent=n+' للبذر · مؤن لنحو '+Math.min(limit('food'),food)+' يوم قرية · '+n*2+' مساحة مزروعة · للجيل الجاي '+nextSeason(n).food+' غذاء';
       };
       $('seed-slider').oninput=status;status();
       $('seed-confirm').onclick=()=>pick(Number($('seed-slider').value));

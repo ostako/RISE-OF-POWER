@@ -1321,3 +1321,61 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   reset(0);for(let i=0;i<60;i++) tick(1/30);
   assert(![...game.units,...game.buildings].some(t=>t.sighted)&&!enemySight.some(Boolean),'the campaign keeps no enemy memory');
 }
+
+// Fix 8: the seeds reserved in the first season decide what the next generation finds in the store.
+{
+  const wasAllowed=window.confirm;window.confirm=()=>true;
+  const now=()=>historyMode.debug().h;
+  // Harvest the first season with n reserved seeds and a well-stocked village, then open the next generation.
+  function harvested(n){
+    historyMode.open(0);const d=historyMode.debug();d.finishIntro();d.finishIntro();
+    d.h.flags.selected=true;d.h.flags.firstGrain=6;d.h.stock.grain=18;d.update();
+    $('seed-slider').value=String(n);$('seed-slider').oninput();
+    const estimate=$('seed-estimate').textContent;
+    $('seed-confirm').onclick();
+    d.h.stock.grain=20;d.h.stock.wood=20;
+    d.h.buildings.push({kind:'granary',id:'b1',progress:1,x:445,y:396});
+    d.action();d.h.time=d.h.flags.harvestAt;d.action();
+    assert(d.h.result==='win','the first season is won with '+n+' reserved seeds');
+    $('hist-next').onclick();
+    return estimate;
+  }
+  // Finish the generation on food and grain alone, foraging only when nothing is affordable.
+  function settle(){
+    const start=now().time;
+    for(const ways of [['share','path'],['grain','meal'],['turns']]){
+      while(ways.every(id=>$('valley-'+id).disabled))$('valley-forage').onclick();
+      $('valley-'+ways.find(id=>!$('valley-'+id).disabled)).onclick();
+    }
+    return now().time-start;
+  }
+  const runs=[0,1,8,16].map(n=>{
+    const estimate=harvested(n),before=now().stock.food;
+    $('valley-3').onclick();
+    return {n,estimate,before,food:now().stock.food,grain:now().stock.grain,wood:now().stock.wood,detail:$('hist-progress').textContent};
+  });
+  assert(runs.every((r,i)=>!i||r.food>runs[i-1].food&&r.grain>=runs[i-1].grain),'fewer reserved seeds leave the next generation less food: '+runs.map(r=>r.n+'→'+r.food+'/'+r.grain).join(', '));
+  assert(runs[0].food===0&&runs[0].grain===0&&runs[3].food===48&&runs[3].grain===8,'0 seeds leave an empty store and 16 leave 48 food and 8 grain');
+  assert(runs.every(r=>r.wood===20),'the season changes food and grain only, the timber stays');
+  assert(runs.every(r=>r.estimate.includes('للجيل الجاي '+r.food+' غذاء')),'the seed slider states what the next generation will find before the choice');
+  assert(runs[0].detail.includes('ماحجزتش بذور')&&runs[3].detail.includes('48 غذاء و8 حبوب'),'the scene after twenty years explains the store');
+  harvested(0);$('valley-3').onclick();
+  assert($('valley-share').disabled&&!$('valley-path').disabled,'without reserved seeds the shared shepherd is out of reach');
+  historyMode.open(0,true);
+  assert(now().stock.food===0&&now().valley.phase==='graze'&&$('hist-progress').textContent.includes('ماحجزتش بذور'),'the empty store and its reason survive a reload');
+  const poor=settle(),poorRecord=$('hist-splash-text').textContent;
+  harvested(16);$('valley-3').onclick();$('valley-3').onclick();
+  assert(now().stock.food===48,'a second click does not run the season twice');
+  const rich=settle(),richRecord=$('hist-splash-text').textContent;
+  assert(poor===9&&rich===0,'0 seeds cost an extra foraging day and 16 cost none');
+  assert(poorRecord!==richRecord&&poorRecord.includes('ماحجزتش بذور')&&richRecord.includes('48 غذاء'),'the valley record tells the two outcomes apart');
+  $('hist-next').onclick();
+  assert(now().chapter===1&&$('hist-splash-text').textContent.includes('48 غذاء')&&now().stock.food===31,'the record reaches Egypt and Egypt keeps its own stock');
+  // A save already past the twenty years has no season on record and must go on unchanged.
+  harvested(8);$('valley-0').onclick();
+  delete now().valley.harvest;Object.assign(now().stock,{food:40,grain:7});historyMode.save();historyMode.open(0,true);
+  assert(now().stock.food===40&&!$('hist-progress').textContent.includes('undefined'),'a save from before this rule keeps its store');
+  settle();
+  assert(now().valley.phase==='settled'&&!/undefined|NaN/.test(now().reason),'a save from before this rule settles with a clean record');
+  historyMode.close();window.confirm=wasAllowed;
+}
