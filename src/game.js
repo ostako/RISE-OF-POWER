@@ -3334,6 +3334,20 @@ const historyMode=(()=>{
     if(data().water==='canals')return point.y>=201&&point.y<=220&&point.x>459;
     return false;
   }
+  // The nearest water to a dock on the same bank: cargo is hauled overland to here before sailing.
+  function shore(p){
+    if(data().water==='nile')return {x:p.x<631?585:677,y:p.y};
+    if(data().water==='sea')return {x:560,y:p.y};
+    return p;
+  }
+  function pathLength(route){let s=0;for(let i=1;i<route.length;i++)s+=distance(route[i-1],route[i]);return s;}
+  // A voyage starts at the finished dock instead of the fixed launch point it was tuned from, and keeps
+  // that tuned pace, so a dock far from the water makes the trip longer and one beside it shorter.
+  function voyage(dock,launchPoint,legs,duration,back=false){
+    const start=[dock,shore(dock)],reference=[launchPoint,...legs,...(back?[launchPoint]:[])];
+    const route=[...start,...legs,...(back?[...start].reverse():[])].map(p=>({x:p.x,y:p.y}));
+    return [route,duration*pathLength(route)/pathLength(reference)];
+  }
   // Story paths: a coarse grid walls off water (except the Nile bridge) and finished buildings.
   // Units follow A* routes, so a row of buildings can no longer trap a worker in a detour loop.
   const CELL=10,GW=Math.ceil(W/CELL),GH=Math.ceil(H/CELL),BLOCK=24;
@@ -3596,9 +3610,11 @@ const historyMode=(()=>{
   function journey(dt){
     const j=h.journey;if(!j)return;
     j.elapsed=Math.min(j.duration,j.elapsed+dt);
-    const p=j.elapsed/j.duration*(j.route.length-1);
-    const a=j.route[Math.floor(p)],b=j.route[Math.min(j.route.length-1,Math.floor(p)+1)];
-    const x=a.x+(b.x-a.x)*(p%1),y=a.y+(b.y-a.y)*(p%1);
+    // Constant speed along the route, so a short overland leg does not take as long as a long river leg.
+    let left=j.elapsed/j.duration*pathLength(j.route),i=0;
+    while(i<j.route.length-2&&left>distance(j.route[i],j.route[i+1])){left-=distance(j.route[i],j.route[i+1]);i++;}
+    const a=j.route[i],b=j.route[Math.min(j.route.length-1,i+1)],t=Math.min(1,left/(distance(a,b)||1));
+    const x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
     if(h.chapter===2)advanceStride(j,x-j.x,Math.hypot(x-j.x,y-j.y));
     j.x=x;j.y=y;
     if(j.elapsed>=j.duration){
@@ -3634,7 +3650,8 @@ const historyMode=(()=>{
     }else if(h.chapter===1 && f.choice&&completed('pier').length&&!h.journey){
       const mass=f.choice==='light'?6:12,cost={stone:mass,food:f.choice==='light'?3:8};
       if(!afford(cost)){alert('اجمع '+mass+' حجر ومؤن أكتر قبل الشحن.');return;}
-      charge(cost);launch([{x:590,y:396},{x:629,y:330},{x:679,y:302},site],mass,f.choice==='light'?10:16,'حمولة الحجر');
+      const [route,time]=voyage(completed('pier')[0],{x:590,y:396},[{x:629,y:330},{x:679,y:302},site],f.choice==='light'?10:16);
+      charge(cost);launch(route,mass,time,'حمولة الحجر');
     }else if(h.chapter===2 && f.choice&&completed('station').length>=2&&!h.journey){
       const cost={food:f.choice==='fast'?10:4};if(!afford(cost)){alert('الرسول محتاج مؤن قبل ما يطلع.');return;}
       charge(cost);
@@ -3647,7 +3664,8 @@ const historyMode=(()=>{
     }else if(h.chapter===4&&f.choice&&completed('harbor').length&&!h.journey){
       const cost=f.choice==='gold'?{oil:8,gold:8}:{oil:14};
       if(!afford(cost)){alert('كمّل حمولة الزيت وشروط اتفاق الميناء.');return;}
-      charge(cost);launch([{x:559,y:339},{x:697,y:468},site,{x:630,y:415},{x:559,y:339}],24,24,'سفينة الحبوب');
+      const [route,time]=voyage(completed('harbor')[0],{x:559,y:339},[{x:697,y:468},site,{x:630,y:415}],24,true);
+      charge(cost);launch(route,24,time,'سفينة الحبوب');
     }else if(h.chapter===5&&f.choice&&completed('aqueduct').length>=2&&!f.irrigated){
       const cost=f.choice==='direct'?{stone:6}:{wood:8};
       if(!afford(cost)){alert('المواد الأخيرة للمسار مش كفاية.');return;}
@@ -3669,7 +3687,7 @@ const historyMode=(()=>{
     }
     if(!f.choice)return ['اختار خطة الفصل','اختيارك بيغيّر التكلفة ووقت التنفيذ.',home,0];
     if(h.chapter===3&&f.choice==='pact')return ['وزّع المياه على الحيّين',f.irrigated?'استمرار الري '+Math.floor(f.waterHeld)+' / 18 ث':'نفّذ اتفاق التوزيع مقابل 12 غذاء.',{x:p.landmark[0],y:p.landmark[1]},2];
-    if(completed(p.build.kind).length<(p.build.max||1))return ['أنهِ '+p.build.name,'مكتمل '+completed(p.build.kind).length+' / '+(p.build.max||1),home,1];
+    if(completed(p.build.kind).length<(p.build.max||1))return ['أنهِ '+p.build.name,'مكتمل '+completed(p.build.kind).length+' / '+(p.build.max||1)+(h.chapter===1||h.chapter===4?' · كل ما يقرب من المية الرحلة تقصر':''),home,1];
     if(h.journey)return ['تابع '+h.journey.label,'حمولة '+h.journey.cargo+' · الوصول بعد '+Math.ceil(h.journey.duration-h.journey.elapsed)+' ث',h.journey,3];
     if(h.chapter===1)return ['انقل الحجر للمشروع','وصل '+(f.stone||0)+' / 12 حجر · المحجر على ضفتك.',sites()[1],2];
     if(h.chapter===2)return ['ابعث الرسول','الطريق الطويل أأمن، لكنه أبطأ.',{x:p.landmark[0],y:p.landmark[1]},2];
@@ -4028,6 +4046,8 @@ view.fillStyle='#29291c';view.fillRect(b.x-20,b.y-44,40,5);
       line(view,j.route.map(p=>[p.x,p.y]),'#f7da8961',1.6);
       const x=j.x,y=j.y;
       if(h.chapter===2) drawUnitOnMap(j);
+      // Overland legs between the dock and the water carry the load as a crate, not a sailing boat.
+      else if(!onWater(j))poly(view,[[x-11,y-9],[x+11,y-9],[x+11,y+3],[x-11,y+3]],'#a8784a','#493824');
       else{
         poly(view,[[x-21,y-2],[x+22,y-2],[x+12,y+7],[x-15,y+7]],'#92633d','#493824');
         line(view,[[x,y+3],[x,y-28]],'#6c5135',2);

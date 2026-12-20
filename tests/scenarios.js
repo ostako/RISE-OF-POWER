@@ -487,7 +487,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   historyMode.open(0,true);
   assert(at().journey?.elapsed===elapsed&&at().journey.cargo===12,'saved voyage resumes with same cargo and progress');
   $('hist-pause').onclick();histTick(4);assert(at().journey.elapsed===elapsed,'pause freezes shipment and clock');$('hist-pause').onclick();
-  $('hist-speed').onclick();histTick(7);
+  $('hist-speed').onclick();histTick(9);
   assert(at().result==='win'&&at().flags.stone===12,'double speed advances ship and loads stone exactly once');
   next();$('hist-pick-safe').onclick();
   make(376,350,1);make(522,317,2);histTick(21);
@@ -497,7 +497,7 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
   next();$('hist-pick-pact').onclick();$('hist-act').onclick();histTick(19);
   assert(at().result==='win'&&at().flags.waterHeld>=18,'Babylon sustains water after a distribution pact');
   next();$('hist-pick-gold').onclick();
-  collect(0,'oil');collect(1,'oil');make(511,390,2);histTick(24);$('hist-act').onclick();histTick(25);
+  collect(0,'oil');collect(1,'oil');make(511,390,2);histTick(24);$('hist-act').onclick();histTick(27);
   assert(at().result==='win'&&at().flags.marketArrived,'Greek port agreement returns a grain shipment');
   next();$('hist-pick-direct').onclick();
   collect(0,'stone');collect(1,'stone');histTick(28);
@@ -523,6 +523,30 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
     assert(at().buildings.every(b=>Math.hypot(b.x-gap.x,b.y-gap.y)>53),'the sealing spot passes the spacing rule');
     const count=at().buildings.length;make(gap.x,gap.y,2);
     assert(at().buildings.length===count,'a building that would wall off a resource site is refused');
+  }
+  // Audit 3eba9ab: the pier and the harbour never changed where a voyage started or how long it took.
+  function dockTrip(chapter,pick,kind,dock){
+    historyMode.open(chapter);if(!$('hist-skip').hidden)$('hist-skip').onclick();$(pick).onclick();
+    const d=historyMode.debug();Object.assign(d.h.stock,{stone:40,food:40,oil:40,gold:40});
+    d.h.buildings.push({id:'dock',kind,x:dock.x,y:dock.y,progress:1,time:1,cost:{},label:kind});
+    d.action();return d.h.journey;
+  }
+  const pathLength=route=>route.slice(1).reduce((s,p,i)=>s+Math.hypot(p.x-route[i].x,p.y-route[i].y),0);
+  {
+    const near=dockTrip(1,'hist-pick-heavy','pier',{x:575,y:396}),far=dockTrip(1,'hist-pick-heavy','pier',{x:420,y:396});
+    assert(near.route[0].x===575&&far.route[0].x===420&&far.route[0].y===396,'the stone voyage starts at the pier');
+    assert(far.duration>near.duration*1.5&&near.duration<18,'a pier far from the Nile makes the stone voyage longer');
+    // The 165 px overland leg is short next to the river, so it must not take a full share of the time.
+    const d=historyMode.debug(),total=pathLength(far.route);
+    for(let i=0;i<24;i++)d.tick(1/12);
+    assert(Math.abs(far.x-(420+total*far.elapsed/far.duration))<.5&&far.y===396,'the voyage moves at one steady pace along its route');
+    for(let i=0;i<Math.ceil(far.duration*12)+12;i++)d.tick(1/12);
+    assert(!d.h.journey&&d.h.flags.stone===12,'the longer stone voyage still delivers its cargo once');
+  }
+  {
+    const near=dockTrip(4,'hist-pick-gold','harbor',{x:545,y:339}),far=dockTrip(4,'hist-pick-gold','harbor',{x:400,y:339});
+    assert(far.route[0].x===400&&far.route.at(-1).x===400&&far.route.at(-1).y===339,'the grain ship leaves from the harbour and returns to it');
+    assert(far.duration>near.duration*1.4&&near.duration<26,'a harbour far from the sea makes the grain voyage longer');
   }
   historyMode.close();
 }
