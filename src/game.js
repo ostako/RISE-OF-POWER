@@ -3655,8 +3655,13 @@ const historyMode=(()=>{
     }else if(h.chapter===2 && f.choice&&completed('station').length>=2&&!h.journey){
       const cost={food:f.choice==='fast'?10:4};if(!afford(cost)){alert('الرسول محتاج مؤن قبل ما يطلع.');return;}
       charge(cost);
-      const middle=f.choice==='fast'?{x:539,y:230}:{x:559,y:380};
-      launch([home,middle,site],1,f.choice==='fast'?13:24,'الرسول');
+      if(f.choice==='fast')launch([home,{x:539,y:230},site],1,13,'الرسول');
+      else{
+        // The protected road runs through both stations, in whichever order is shorter, at the old 24 s pace.
+        const [a,b]=completed('station'),ab=[home,a,b,site],ba=[home,b,a,site];
+        const route=(pathLength(ab)<=pathLength(ba)?ab:ba).map(p=>({x:p.x,y:p.y}));
+        launch(route,1,24*pathLength(route)/pathLength([home,{x:559,y:380},site]),'الرسول');
+      }
     }else if(h.chapter===3&&f.choice&&!f.irrigated){
       const cost=f.choice==='pact'?{food:12}:{};
       if((f.choice!=='pact'&&!completed('canal').length)||!afford(cost)){alert('كمّل بوابة الري أو وفّر مؤن الاتفاق.');return;}
@@ -3687,7 +3692,7 @@ const historyMode=(()=>{
     }
     if(!f.choice)return ['اختار خطة الفصل','اختيارك بيغيّر التكلفة ووقت التنفيذ.',home,0];
     if(h.chapter===3&&f.choice==='pact')return ['وزّع المياه على الحيّين',f.irrigated?'استمرار الري '+Math.floor(f.waterHeld)+' / 18 ث':'نفّذ اتفاق التوزيع مقابل 12 غذاء.',{x:p.landmark[0],y:p.landmark[1]},2];
-    if(completed(p.build.kind).length<(p.build.max||1))return ['أنهِ '+p.build.name,'مكتمل '+completed(p.build.kind).length+' / '+(p.build.max||1)+(h.chapter===1||h.chapter===4?' · كل ما يقرب من المية الرحلة تقصر':''),home,1];
+    if(completed(p.build.kind).length<(p.build.max||1))return ['أنهِ '+p.build.name,'مكتمل '+completed(p.build.kind).length+' / '+(p.build.max||1)+(h.chapter===1||h.chapter===4?' · كل ما يقرب من المية الرحلة تقصر':h.chapter===2&&f.choice==='safe'?' · الرسول هيعدّي على المحطتين، وكل ما يبعدوا الرحلة تطول':''),home,1];
     if(h.journey)return ['تابع '+h.journey.label,'حمولة '+h.journey.cargo+' · الوصول بعد '+Math.ceil(h.journey.duration-h.journey.elapsed)+' ث',h.journey,3];
     if(h.chapter===1)return ['انقل الحجر للمشروع','وصل '+(f.stone||0)+' / 12 حجر · المحجر على ضفتك.',sites()[1],2];
     if(h.chapter===2)return ['ابعث الرسول','الطريق الطويل أأمن، لكنه أبطأ.',{x:p.landmark[0],y:p.landmark[1]},2];

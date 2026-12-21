@@ -548,6 +548,41 @@ assert(!game.visibility.seen[fogIndex(enemyKeep)]&&!game.units.some(u=>u.kind===
     assert(far.route[0].x===400&&far.route.at(-1).x===400&&far.route.at(-1).y===339,'the grain ship leaves from the harbour and returns to it');
     assert(far.duration>near.duration*1.4&&near.duration<26,'a harbour far from the sea makes the grain voyage longer');
   }
+  // Audit 3eba9ab: the protected Assyrian road ran through a fixed point, not through the two stations.
+  function courier(pick,stations){
+    historyMode.open(2);if(!$('hist-skip').hidden)$('hist-skip').onclick();$(pick).onclick();
+    const d=historyMode.debug();d.h.stock.food=40;
+    stations.forEach((s,k)=>d.h.buildings.push({id:'station'+k,kind:'station',x:s.x,y:s.y,progress:1,time:1,cost:{},label:'محطة'}));
+    d.action();return d.h.journey;
+  }
+  {
+    historyMode.open(2);if(!$('hist-skip').hidden)$('hist-skip').onclick();$('hist-pick-safe').onclick();
+    assert(historyMode.debug().objectives()[1].includes('الرسول هيعدّي على المحطتين'),'the station objective says the protected courier walks past both stations');
+  }
+  {
+    const a={x:560,y:330},b={x:300,y:170},home={x:184,y:287},city={x:762,y:239};
+    const safe=courier('hist-pick-safe',[a,b]),near=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)<1;
+    assert(safe.route.length===4&&near(safe.route[0],home)&&near(safe.route[1],b)&&near(safe.route[2],a)&&near(safe.route[3],city),'the protected road runs from the gate through both stations, in the shorter order, to the city');
+    const d=historyMode.debug(),seen=new Set();
+    for(let i=0;i<Math.ceil(safe.duration*12)+12&&d.h.journey;i++){
+      d.tick(1/12);const j=d.h.journey;if(!j)break;
+      // Sample the courier's position each frame: it must actually pass each station on the way.
+      [a,b].forEach((s,k)=>{if(Math.hypot(j.x-s.x,j.y-s.y)<4)seen.add(k);});
+    }
+    assert(seen.size===2,'the courier on the protected road walks past both stations');
+    assert(d.h.flags.messageArrived&&d.h.result==='win','the message still arrives over the protected road');
+    // Stations on the old line keep the old 24 s; stations far off the road make the trip longer.
+    const onLine=courier('hist-pick-safe',[{x:371.5,y:333.5},{x:559,y:380}]);
+    const detour=courier('hist-pick-safe',[{x:250,y:470},{x:700,y:470}]);
+    assert(Math.abs(onLine.duration-24)<.5&&detour.duration>30,'stations far off the road make the protected trip longer');
+    const fast=courier('hist-pick-fast',[a,b]);
+    assert(fast.duration===13&&fast.route.length===3&&near(fast.route[1],{x:539,y:230}),'the open road keeps its own route and time');
+    // An old save with a protected trip in flight keeps its stored route.
+    const stored=courier('hist-pick-safe',[a,b]);stored.route=[{...home},{x:559,y:380},{...city}];
+    historyMode.save();historyMode.open(2,true);
+    const resumed=historyMode.debug().h.journey;
+    assert(resumed&&resumed.route.length===3&&resumed.route[1].x===559,'a saved protected trip resumes on its stored route');
+  }
   historyMode.close();
 }
 {
