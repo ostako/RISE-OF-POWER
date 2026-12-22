@@ -1438,3 +1438,41 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(now().valley.phase==='settled'&&!/undefined|NaN/.test(now().reason),'a save from before this rule settles with a clean record');
   historyMode.close();window.confirm=wasAllowed;
 }
+
+// Fix 11: the crossing campaign raids on schedule even while the player sits still.
+{
+  freeOptions=null;
+  const alarms=gameAudio.sfx;let heard=0;gameAudio.sfx=(name,...rest)=>{if(name==='alarm')heard++;return alarms(name,...rest);};
+  // Idle for ten minutes (or until the match ends) and record every raid: when it left and how many marched.
+  function idle(chapter){
+    reset(chapter);heard=0;
+    const raids=[];
+    for(let i=0;i<600*30&&!game.result;i++){
+      const due=game.nextRaid;tick(1/30);
+      if(game.nextRaid!==due&&game.time>=due) raids.push({t:game.time,marching:game.units.filter(u=>u.team===1&&u.raiding&&u.hp>0).length});
+    }
+    const marks=[0,...raids.map(r=>r.t),game.time];
+    return {raids,gap:Math.max(...marks.slice(1).map((t,i)=>t-marks[i])),step:game.scenario.step,heard,end:game.result?game.result+' at '+game.time.toFixed(0)+' s':'still standing at 600 s'};
+  }
+  for(const chapter of [0,1]){
+    const run=idle(chapter);
+    assert(run.step===0&&run.raids.length>=2,'campaign '+chapter+': an idle player is raided ('+run.raids.map(r=>r.t.toFixed(0)).join(', ')+' s; '+run.end+')');
+    assert(run.gap<=240,'campaign '+chapter+': four minutes never pass without a raid (longest gap '+run.gap.toFixed(0)+' s)');
+    assert(run.raids[0].marching>=3&&run.heard===run.raids.length,'campaign '+chapter+': the first raid marches with soldiers and sounds the alarm');
+  }
+  // A player who arms quickly is raided as before: 64 s after the army is ready.
+  function armed(at){
+    reset(0);
+    while(game.time<at) tick(1/30);
+    for(const key of stockKeys) game.scenario.delivered[key]=1;
+    game.scenario.built.farm=1;game.scenario.trained.guard=1;game.scenario.trained.rider=1;
+    tick(1/30);
+    return {step:game.scenario.step,wait:game.nextRaid-game.time};
+  }
+  const quick=armed(20);
+  assert(quick.step===3&&Math.abs(quick.wait-64)<.05,'arming early keeps the first raid 64 s later ('+quick.wait.toFixed(1)+' s)');
+  // Arming late must not push back a raid that is already on its way.
+  const late=armed(170);
+  assert(late.step===3&&late.wait<=10+1/30,'arming late does not postpone the scheduled raid ('+late.wait.toFixed(1)+' s left)');
+  gameAudio.sfx=alarms;freeOptions=null;reset(0);
+}

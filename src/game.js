@@ -697,6 +697,8 @@ const campaign=[
   {name:'معبر السرو',steps:scenario},
   {name:'طريق القافلة',steps:escortScenario}
 ];
+// The red banner raids by this time even if the player never arms; arming earlier brings the first raid sooner.
+const campaignFirstRaid=180;
 let unlockedChapter=0;
 try{if(localStorage.getItem('rise-of-powers-campaign')==='1') unlockedChapter=1;}catch{}
 let game, selection, drag, orderMode, placement, hoverPoint, fit=1, offsetX=0, offsetY=0, ratio=1;
@@ -724,7 +726,7 @@ function reset(chapter=0){
   if(booted) matchStarted=true;
   const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
-  game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:Infinity,message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
+  game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:campaignFirstRaid,message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
   for(const team of [0,1]){
     const buildings = team ? [[1070,477,'hall'],[993,409,'barracks'],[1130,519,'keep'],[1072,383,'stable'],[1177,434,'wagonWorks'],[1204,495,'siegeWorks']] : [[254,235,'hall'],[352,263,'barracks'],[178,185,'keep']];
     for(const [x,y,kind] of buildings){
@@ -1330,7 +1332,7 @@ function advanceScenario(){
   const previous=state.step;
   while(state.step<steps.length && steps[state.step].goal()) state.step++;
   const combatStep=game.chapter===1?2:3;
-  if(previous<combatStep && state.step>=combatStep) game.nextRaid=game.time+(game.chapter===1?18:64);
+  if(previous<combatStep && state.step>=combatStep) game.nextRaid=Math.min(game.nextRaid,game.time+(game.chapter===1?18:64));
   if(state.step!==previous && state.step<steps.length) notice('المهمة اللي جاية · '+steps[state.step].title);
 }
 function tendConvoy(unit,dt){
