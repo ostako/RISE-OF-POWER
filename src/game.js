@@ -92,7 +92,7 @@ const civilizations={
   assyria:{name:'آشور',perk:'برج المراقبة بيعمل 2 ضرر زيادة.',tower:2,paint:'#ad8752'},
   babylon:{name:'بابل',perk:'بيع الموارد في السوق بيديك 2 دهب زيادة.',trade:2,paint:'#526bb7'},
   greece:{name:'الإغريق',perk:'الكشّاف بيكشف مساحة أوسع.',vision:28,paint:'#547d9b'},
-  rome:{name:'روما',perk:'عمالك بيكمّلوا البناء أسرع بـ12٪.',construction:.12,paint:'#a25f45'}
+  rome:{name:'روما',perk:'عمالك بيكمّلوا البناء أسرع بـ12%.',construction:.12,paint:'#a25f45'}
 };
 let chosenCivilization='egypt',activeCivilization=null;
 try{
@@ -122,9 +122,9 @@ const upgrades={
   storage:{name:'مخازن القوافل',description:'زيادة حمولة العمال من 18 إلى 24',age:0,cost:{wood:35,gold:20},time:10},
   armor:{name:'دروع الصفوف',description:'جنودك بيتلقّوا نقطتين ضرر أقل لكل ضربة',age:1,cost:{iron:30,gold:25},time:12},
   weapons:{name:'سلاح مسنون',description:'جنودك بيضربوا الوحدات 3 ضرر زيادة',age:2,cost:{iron:55,gold:35},time:14},
-  roads:{name:'طرق ممهّدة',description:'كل وحداتك بتتحرك أسرع بـ12٪',age:3,cost:{wood:70,gold:45},time:14},
+  roads:{name:'طرق ممهّدة',description:'كل وحداتك بتتحرك أسرع بـ12%',age:3,cost:{wood:70,gold:45},time:14},
   walls:{name:'أسوار المدن',description:'الحصن والأبراج والمدن بتاخد ضرر أقل بالربع',age:4,cost:{wood:90,iron:50},time:16},
-  legions:{name:'فيالق مدرّبة',description:'جنودك صحتهم أعلى بـ20٪، الموجودين والجداد',age:5,cost:{food:90,iron:60,gold:60},time:18}
+  legions:{name:'فيالق مدرّبة',description:'جنودك صحتهم أعلى بـ20%، الموجودين والجداد',age:5,cost:{food:90,iron:60,gold:60},time:18}
 };
 // Decrees: instant orders with a cooldown, unlocked by era.
 const decrees={
@@ -741,7 +741,6 @@ function reset(chapter=0){
   spawn('guard',0,391,353); spawn('rider',0,408,370); spawn('chariot',0,368,370);
   spawn('guard',1,970,445); spawn('rider',1,950,475); spawn('chariot',1,986,503);
   if(game.free){
-    game.nextRaid=46;
     for(const [i,kind] of ['wood','food','gold','iron'].entries()){
       const resource=nodes.find(n=>n.kind===kind&&n.side===1);
       harvest(spawn('worker',1,1042+i*17,500+i*9),resource);
@@ -1423,12 +1422,11 @@ function tick(dt){
     }
   }
   if(!game.free&&game.time>=game.nextRaid){
-    game.nextRaid=game.time+(game.free?difficulty[game.free.config.level].interval*2:game.chapter===1?40:72);
+    game.nextRaid=game.time+(game.chapter===1?40:72);
     const convoy=game.chapter===1 && game.units.find(u=>u.kind==='convoy'&&u.hp>0&&!u.delivered);
-    const project=game.free&&game.buildings.find(b=>b.kind==='project'&&b.team===0&&b.hp>0&&game.units.some(u=>u.team===1&&u.hp>0&&distance(u,b)<225));
-    const target=convoy || project || building(0,'keep');
+    const target=convoy || building(0,'keep');
     gameAudio.sfx('alarm');
-    const raiders=game.units.filter(u=>u.team===1&&u.hp>0&&!u.raiding && isSoldier(u)).slice(0,game.free?difficulty[game.free.config.level].raid:game.scenario.step>=5?4:3);
+    const raiders=game.units.filter(u=>u.team===1&&u.hp>0&&!u.raiding && isSoldier(u)).slice(0,game.scenario.step>=5?4:3);
     raiders.forEach(u=>{u.raiding=true;u.command={action:'attack',target};});
     if(raiders.length) notice(convoy?'قوات الراية الحمرا بتطارد القافلة!':'قوات الراية الحمرا بتتحرك ناحية المعبر!');
   }
@@ -2787,7 +2785,7 @@ function updateUI(){
     paintPortrait(selected.length===1?single:null,icon);
     portraitIcon=portraitKey;
   }
-  $('detail').textContent=selected.length===1?('الصحة '+Math.ceil(single.hp)+' / '+single.max+(single.repairing?' · جاري الإصلاح':'')+(single.rally?' · نقطة تجمع محددة':'')+(single.progress<1?' · البناء '+Math.floor(single.progress*100)+'٪':'')+(single.kind==='worker'&&!single.repairing?' · '+workerStatus(single).label:single.kind==='convoy'?' · '+(single.escortStatus||'مستنية فتح المعبر'):'')+(single.command?.action==='advance'?' · بيتحرّك وبيهاجم':single.command?.action==='patrol'?' · في دورية استطلاع':'')):selected.length>1?'جاهزين للأوامر':'اختار العاملين أو الجيش من هنا';
+  $('detail').textContent=selected.length===1?('الصحة '+Math.ceil(single.hp)+' / '+single.max+(single.repairing?' · جاري الإصلاح':'')+(single.rally?' · نقطة تجمع محددة':'')+(single.progress<1?' · البناء '+Math.floor(single.progress*100)+'%':'')+(single.kind==='worker'&&!single.repairing?' · '+workerStatus(single).label:single.kind==='convoy'?' · '+(single.escortStatus||'مستنية فتح المعبر'):'')+(single.command?.action==='advance'?' · بيتحرّك وبيهاجم':single.command?.action==='patrol'?' · في دورية استطلاع':'')):selected.length>1?'جاهزين للأوامر':'اختار العاملين أو الجيش من هنا';
   const waiting=Object.create(null);
   for(const u of game.units){
     if(u.team===0 && u.hp>0 && u.command?.action==='waitForWork') waiting[u.work.kind]=(waiting[u.work.kind]||0)+1;
@@ -3687,7 +3685,7 @@ const historyMode=(()=>{
       if(f.firstGrain<6)return ['أودِع الحبوب '+f.firstGrain+' / 6','اختار عامل ثم اضغط «أمر بالضغط» واضغط على الحبوب البرّية.',sites()[0],1];
       if(!f.choice)return ['كم نحتفظ به للبذر؟','وازن بين غذاء النهارده ومحصول الموسم الجاي.',home,2];
       const building=h.buildings.find(b=>b.kind==='granary'&&b.progress<1);
-      if(building)return ['جارٍ بناء المخزن · '+Math.floor(building.progress*100)+'٪','اضغط للانتقال إلى موقع البناء.',building,3];
+      if(building)return ['جارٍ بناء المخزن · '+Math.floor(building.progress*100)+'%','اضغط للانتقال إلى موقع البناء.',building,3];
       if(!completed('granary').length)return ['ابنِ مخزن حبوب','اضغط هنا ثم اختار أرض فاضية قريبة من الحقل.',home,3];
       if(!f.harvestAt)return ['ازرع حقل القرية',f.choice==='rescue'?'اجمع 6 حبوب جديدة عشان تعوّض البذور.':'اضغط «ازرع الحقل».',{x:p.landmark[0],y:p.landmark[1]},4];
       return [h.time>=f.harvestAt?'احصد الحقل':'استنّى الحصاد',h.time>=f.harvestAt?'اضغط «احصد» عشان تدخل المحصول للمخزن.':'باقي '+Math.ceil(f.harvestAt-h.time)+' ث',{x:p.landmark[0],y:p.landmark[1]},5];
@@ -3752,7 +3750,7 @@ const historyMode=(()=>{
     if(one?.role)portrait.setAttribute('style',artStyle(art.portrait(h.chapter,familyRole(one.id))));
     else portrait.removeAttribute('style');
     $('hist-selection').textContent=one?.name||one?.label||(selected.length?selected.length+' عمال':'اختار عامل');
-    $('hist-status').textContent=one?.role?(one.role+' · '+(one.status||'متاح')):one?.progress<1?'البناء '+Math.floor(one.progress*100)+'٪':selected.length?'جاهزين للأوامر':'نقرة اختيار · سحب لمجموعة';
+    $('hist-status').textContent=one?.role?(one.role+' · '+(one.status||'متاح')):one?.progress<1?'البناء '+Math.floor(one.progress*100)+'%':selected.length?'جاهزين للأوامر':'نقرة اختيار · سحب لمجموعة';
     $('hist-order').classList.toggle('active',mode==='order');$('hist-build').classList.toggle('active',mode==='build');
     $('hist-cancel').hidden=!(one?.progress<1);
     $('hist-build').textContent='ابنِ '+p.build.name;
@@ -4164,9 +4162,9 @@ const freeRuleNames={keep:'دمّر مقر الخصم',trade:'اكسب 72 ذهب
 const freeGoal=win=>freeRuleNames[win]+(win==='keep'?'':'، أو دمّر مقر الخصم');
 // interval: economy/trade step. think: military decisions. ratio: attack only when the wave is this much stronger than the defence.
 const difficulty={
-  easy:{interval:24,raid:3,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3,bridgeAt:360},
-  normal:{interval:17,raid:5,think:3,workers:7,army:12,rich:6,ratio:1.3,guard:2,firstWave:120,minWave:4,bridgeAt:180},
-  hard:{interval:12,raid:7,think:2,workers:9,army:16,rich:10,ratio:1.05,guard:2,firstWave:85,minWave:4,bridgeAt:0}
+  easy:{interval:24,think:4,workers:5,army:8,rich:2,ratio:1.9,guard:1,firstWave:170,minWave:3,bridgeAt:360},
+  normal:{interval:17,think:3,workers:7,army:12,rich:6,ratio:1.3,guard:2,firstWave:120,minWave:4,bridgeAt:180},
+  hard:{interval:12,think:2,workers:9,army:16,rich:10,ratio:1.05,guard:2,firstWave:85,minWave:4,bridgeAt:0}
 };
 // Each enemy civilization plays its own way. target weights: keep, building, economy (workers).
 const aiStyles={

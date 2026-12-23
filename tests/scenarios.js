@@ -1476,3 +1476,27 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(late.step===3&&late.wait<=10+1/30,'arming late does not postpone the scheduled raid ('+late.wait.toFixed(1)+' s left)');
   gameAudio.sfx=alarms;freeOptions=null;reset(0);
 }
+
+// Fix 12: the game writes the Latin percent sign everywhere, and the campaign raid carries no free-match branches.
+{
+  freeOptions=null;reset(0);
+  const arabic='\u066a';
+  const texts=[civilizations.rome.perk,...Object.values(upgrades).map(u=>u.description)];
+  chooseCivilization('rome');texts.push($('battle-civ').textContent,$('chronicle-info').textContent);
+  Object.assign(game.stock,{gold:600,wood:800,food:600,iron:600});
+  buildAt('barracks',442,224);
+  const site=game.buildings.find(b=>b.team===0&&b.kind==='barracks'&&b.progress<1);
+  selection=[site];updateUI();texts.push($('detail').textContent);
+  assert(site&&$('detail').textContent.includes('البناء 0%'),'a battle building site shows its progress with % ('+$('detail').textContent+')');
+  historyMode.open(0);const d=historyMode.debug();d.finishIntro();if(d.h.night?.phase==='planning') d.finishIntro();
+  d.select(['u3']);Object.assign(d.h.flags,{selected:true,firstGrain:8,choice:'seed'});d.h.stock.wood=60;d.update();
+  $('hist-focus').onclick();d.order({x:368,y:300});
+  const granary=d.h.buildings.find(b=>b.kind==='granary');
+  d.select([granary.id]);d.update();texts.push($('hist-status').textContent,d.objectives()[0]);
+  assert(granary.progress<1&&$('hist-status').textContent.includes('%')&&d.objectives()[0].includes('%'),'a story building site shows its progress with % ('+d.objectives()[0]+')');
+  assert(texts.every(t=>!t.includes(arabic)),'no game text uses the Arabic percent sign ('+texts.filter(t=>t.includes(arabic)).length+' of '+texts.length+')');
+  historyMode.close();
+  const raid=/if\(!game\.free&&game\.time>=game\.nextRaid\)\{([\s\S]*?)\n {2}\}/.exec(tick.toString());
+  assert(raid&&!raid[1].includes('game.free'),'the campaign raid has no dead free-match branches');
+  freeOptions=null;reset(0);
+}
