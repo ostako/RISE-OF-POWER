@@ -726,7 +726,7 @@ function reset(chapter=0){
   if(booted) matchStarted=true;
   const free=freeOptions?{config:{...freeOptions},enemyStock:{gold:80,wood:100,food:165,iron:85},recruits:[],nextAction:19,playerTrade:0,enemyTrade:0,speed:1,ai:newAI(freeOptions.level)}:null;
   applyBattleMap(free?.config.map);
-  game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:campaignFirstRaid,message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
+  game = {chapter,free,civilization:free?.config.player||activeCivilization,visibility:{seen:new Uint8Array(fogWidth*fogHeight),visible:new Uint8Array(fogWidth*fogHeight),next:0},escort:{delivered:0,lost:0},time:0,units:[],buildings:[],stock:chapter===1?{gold:120,wood:180,food:195,iron:110}:{gold:95,wood:125,food:175,iron:90},age:chapter===1?1:0,research:null,upgrades:{},market:{sellWood:[],sellFood:[],buyIron:[]},scenario:{step:0,delivered:{gold:0,wood:0,food:0,iron:0},trained:{},built:{},capturedBridge:false,losses:0},queue:[],shots:[],sparks:[],impacts:[],wrecks:[],paused:false,result:'',bridge:{owner:null,challenger:null,progress:0,income:0,contested:false},nextProbe:43,nextWorkerTurn:0,nextSpawn:22,nextRaid:campaignFirstRaid,groups:{},message:'اختار العمال ووجّههم للموارد. العمال الأربعة بدأوا يجمعوا بالفعل.',messageUntil:10};
   for(const team of [0,1]){
     const buildings = team ? [[1070,477,'hall'],[993,409,'barracks'],[1130,519,'keep'],[1072,383,'stable'],[1177,434,'wagonWorks'],[1204,495,'siegeWorks']] : [[254,235,'hall'],[352,263,'barracks'],[178,185,'keep']];
     for(const [x,y,kind] of buildings){
@@ -2869,6 +2869,21 @@ function selectGroup(workers){
   selection=game.units.filter(u=>u.team===0 && (workers?u.kind==='worker':isSoldier(u)));
   updateUI();
 }
+// Numbered groups: Ctrl+digit stores the selection, the digit alone selects it again.
+function controlGroup(slot,store){
+  const groups=game.groups??={};
+  if(store){
+    groups[slot]=selection.filter(u=>u.team===0 && u.hp>0);
+    notice(groups[slot].length?'المجموعة '+slot+' اتحفظت ('+groups[slot].length+'). اضغط '+slot+' عشان تختارها.':'المجموعة '+slot+' بقت فاضية.');
+    return;
+  }
+  const members=(groups[slot]||[]).filter(u=>u.hp>0 && (game.units.includes(u) || game.buildings.includes(u)));
+  groups[slot]=members;
+  if(!members.length){notice('المجموعة '+slot+' فاضية. اختار وحدات واضغط Ctrl+'+slot+'.');return;}
+  selection=members.slice();
+  gameAudio.sfx('select');
+  updateUI();
+}
 function togglePause(){if(!game.result){game.paused=!game.paused;updateUI();}}
 $('pause').onclick=togglePause;
 $('new').onclick=()=>reset(game.chapter);
@@ -2941,6 +2956,12 @@ window.addEventListener('keydown',event=>{
       layoutCamera();
       return;
     }
+  }
+  const slot=/^Digit(\d)$/.exec(event.code)?.[1];
+  if(slot && !event.altKey && !event.metaKey && !event.shiftKey && !$('guide').open && !$('chronicle').open && !(event.target instanceof HTMLSelectElement) && !(event.target instanceof HTMLInputElement)){
+    event.preventDefault();
+    if(!event.repeat) controlGroup(slot,event.ctrlKey);
+    return;
   }
   if(event.repeat || event.altKey || event.metaKey || event.ctrlKey || $('guide').open || $('chronicle').open || event.target instanceof HTMLSelectElement) return;
   if(event.code==='Space' && event.target instanceof HTMLButtonElement) return;
