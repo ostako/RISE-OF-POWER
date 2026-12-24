@@ -1500,3 +1500,45 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(raid&&!raid[1].includes('game.free'),'the campaign raid has no dead free-match branches');
   freeOptions=null;reset(0);
 }
+
+// Fix 14: Ctrl+digit stores the selection as a numbered group and the digit alone selects it again.
+{
+  freeOptions=null;reset(0);
+  if($('chronicle').open) $('chronicle').close();
+  if($('guide').open) $('guide').close();
+  const keydown=window.listeners.keydown;
+  const press=(code,ctrl=false,extra={})=>{let prevented=false;keydown({code,ctrlKey:ctrl,altKey:false,metaKey:false,shiftKey:false,repeat:false,target:{},preventDefault(){prevented=true;},...extra});return prevented;};
+  const ids=list=>list.map(u=>game.units.indexOf(u)).sort((a,b)=>a-b).join();
+  const soldiers=game.units.filter(u=>u.team===0&&isSoldier(u));
+  const workers=game.units.filter(u=>u.team===0&&u.kind==='worker');
+  assert(typeof keydown==='function'&&soldiers.length>=3&&workers.length===4,'the battle listens to the keyboard ('+soldiers.length+' soldiers, '+workers.length+' workers)');
+  selection=[soldiers[0],soldiers[1]];
+  const stored=press('Digit1',true);
+  selection=[workers[0]];
+  press('Digit1');
+  assert(stored&&ids(selection)===ids([soldiers[0],soldiers[1]]),'Ctrl+1 stores the selection and 1 selects it again ('+selection.length+' units)');
+  selection=[...workers];press('Digit2',true);
+  press('Digit1');const first=ids(selection);press('Digit2');
+  assert(first===ids([soldiers[0],soldiers[1]])&&ids(selection)===ids(workers),'two groups are kept apart (group 2 holds '+selection.length+' workers)');
+  selection=[workers[0]];press('Digit3');
+  assert(selection.length===1&&selection[0]===workers[0],'an empty group leaves the selection as it is');
+  soldiers[0].hp=0;tick(1/30);
+  selection=[];press('Digit1');
+  assert(selection.length===1&&selection[0]===soldiers[1],'a fallen unit drops out of its group');
+  selection=[soldiers[2]];press('Digit1',true);selection=[];press('Digit1');
+  assert(selection.length===1&&selection[0]===soldiers[2],'Ctrl+1 again replaces the old group');
+  selection=[];press('Digit1',false,{repeat:true});
+  assert(!selection.length,'a held digit key does not reselect');
+  $('chronicle').open=true;press('Digit1');$('chronicle').open=false;
+  assert(!selection.length,'digits do nothing while the menu is open');
+  reset(0);selection=[];press('Digit1');press('Digit2');
+  assert(!selection.length,'a new match starts with no groups');
+  // Groups are part of a saved free match.
+  freeOptions={player:'egypt',enemy:'rome',map:'green',win:'keep',level:'normal'};reset(0);
+  const guard=game.units.find(u=>u.team===0&&u.kind==='guard'),rider=game.units.find(u=>u.team===0&&u.kind==='rider');
+  selection=[guard,rider];press('Digit4',true);
+  saveFree();reset(0);assert(loadFree(),'free match with groups saves and loads');
+  selection=[];press('Digit4');
+  assert(selection.length===2&&selection.every(u=>game.units.includes(u))&&selection.map(u=>u.kind).sort().join()==='guard,rider','a loaded free match keeps its groups ('+selection.map(u=>u.kind).join()+')');
+  freeOptions=null;reset(0);
+}

@@ -10,12 +10,15 @@ const document = {body:{classList:{add(){},remove(){},toggle(){}}},
     showModal(){this.open=true;}, close(){this.open=false;}};
   }
 };
-const window={devicePixelRatio:1,addEventListener(){}};
+const window={devicePixelRatio:1,listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
 const store=new Map();
 const localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
 const performance=
 {now:()=>0};
 const ResizeObserver=class{observe(){}};
+class HTMLSelectElement{}
+class HTMLInputElement{}
+class HTMLButtonElement{}
 const requestAnimationFrame=()=>{};
 
 
