@@ -2965,7 +2965,7 @@ window.addEventListener('keydown',event=>{
   }
   if(event.repeat || event.altKey || event.metaKey || event.ctrlKey || $('guide').open || $('chronicle').open || event.target instanceof HTMLSelectElement) return;
   if(event.code==='Space' && event.target instanceof HTMLButtonElement) return;
-  const hotkeys={KeyW:$('workers').onclick,KeyA:$('army').onclick,KeyM:$('order').onclick,KeyG:$('attack-move').onclick,KeyQ:$('worker').onclick,KeyE:$('guard').onclick,KeyK:$('scout').onclick,KeyP:$('patrol').onclick,KeyR:$('rider').onclick,KeyC:$('chariot').onclick,KeyV:$('catapult').onclick,KeyY:$('town').onclick,KeyF:$('farm').onclick,KeyT:$('tower').onclick,Space:togglePause,Escape:()=>{if(!placement && !orderMode){if(!$('chronicle').open)$('chronicle').showModal();return;}placement=null;orderMode=null;patrolStart=null;updateUI();}};
+  const hotkeys={KeyW:$('workers').onclick,KeyA:$('army').onclick,KeyM:$('order').onclick,KeyG:$('attack-move').onclick,KeyQ:$('worker').onclick,KeyE:$('guard').onclick,KeyK:$('scout').onclick,KeyP:$('patrol').onclick,KeyR:$('rider').onclick,KeyC:$('chariot').onclick,KeyV:$('catapult').onclick,KeyY:$('town').onclick,KeyF:$('farm').onclick,KeyT:$('tower').onclick,Space:togglePause,Escape:()=>{if(!placement && !orderMode){openMenu();return;}placement=null;orderMode=null;patrolStart=null;updateUI();}};
   if(hotkeys[event.code]){event.preventDefault();hotkeys[event.code]();}
 });
 function layoutCamera(rect=map.getBoundingClientRect()){

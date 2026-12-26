@@ -1542,3 +1542,26 @@ for(const [chapter,spec] of historicalData.chapters.entries()){
   assert(selection.length===2&&selection.every(u=>game.units.includes(u))&&selection.map(u=>u.kind).sort().join()==='guard,rider','a loaded free match keeps its groups ('+selection.map(u=>u.kind).join()+')');
   freeOptions=null;reset(0);
 }
+
+// Fix 16: Esc in battle opens the menu through openMenu, so «return to match» and the fresh backdrop follow the match.
+{
+  freeOptions=null;
+  if($('chronicle').open) $('chronicle').close();
+  const classes=new Set(),oldClassList=$('chronicle').classList;
+  $('chronicle').classList={toggle(name,on){if(on)classes.add(name);else classes.delete(name);},add(name){classes.add(name);}};
+  const keydown=window.listeners.keydown;
+  const press=code=>keydown({code,ctrlKey:false,altKey:false,metaKey:false,shiftKey:false,repeat:false,target:{},preventDefault(){}});
+  matchStarted=false;openMenu();
+  assert($('continue-current').hidden===true&&classes.has('fresh'),'the first menu has nothing to return to');
+  $('start-chronicle').onclick();
+  placement=null;orderMode=null;press('Escape');
+  assert($('chronicle').open&&$('continue-current').hidden===false&&!classes.has('fresh'),'Esc during a match offers «return to match» (hidden='+$('continue-current').hidden+', fresh='+classes.has('fresh')+')');
+  $('chronicle').close();
+  game.result='lost';press('Escape');
+  assert($('chronicle').open&&$('continue-current').hidden===true,'Esc after the match ended offers no «return to match»');
+  $('chronicle').close();
+  placement='farm';press('Escape');
+  assert(!$('chronicle').open&&placement===null,'Esc while placing a building cancels it and keeps the menu shut');
+  $('chronicle').classList=oldClassList;
+  freeOptions=null;reset(0);
+}
